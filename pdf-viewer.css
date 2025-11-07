@@ -1,0 +1,365 @@
+/* PDF查看器相关样式 */
+
+/* 添加CSS变量支持动态高度 */
+:root {
+  --pdf-height: calc(100vh - 200px); /* 更大的PDF高度 */
+  --pdf-content-height: calc(var(--pdf-height) - 48px);
+}
+
+/* 发票内容容器 - 左右分栏布局 */
+.invoice-content-container {
+  display: flex;
+  gap: 20px;
+  margin: 20px 0;
+  height: calc(100vh - 250px); /* 固定高度确保容器足够大 */
+  min-height: calc(100vh - 250px); /* 确保容器有足够高度 */
+  flex: 1; /* 占用剩余空间 */
+}
+
+.pdf-viewer-container {
+  flex: 1 1 33.33%; /* 完整flex语法：grow shrink basis */
+  width: 33.33%;
+  min-width: 0;
+  max-width: none;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #f9f9f9;
+  height: 100%; /* 填满父容器的完整高度 */
+  min-height: 0; /* 移除固定最小高度，让flex布局决定 */
+  max-height: none; /* 移除最大高度限制 */
+  display: flex;
+  flex-direction: column;
+}
+
+.tables-container {
+  flex: 2 1 66.67%; /* 完整flex语法：grow shrink basis */
+  width: 66.67%;
+  min-width: 0;
+  max-width: none;
+  overflow-x: auto;
+}
+
+/* PDF查看器样式 */
+.pdf-viewer {
+  height: 100%; /* 填满父容器高度 */
+  min-height: 0; /* 移除固定最小高度，完全依赖父容器 */
+  display: flex;
+  flex-direction: column;
+  background: white;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.pdf-viewer-header {
+  background: #f5f5f5;
+  padding: 12px 16px;
+  border-bottom: 1px solid #ddd;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 48px;
+}
+
+.pdf-title {
+  font-weight: 600;
+  color: #333;
+  font-size: 14px;
+}
+
+.pdf-controls {
+  display: flex;
+  gap: 8px;
+}
+
+.pdf-control-btn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  background: #fff;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 12px;
+  color: #666;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+
+.pdf-control-btn:hover {
+  background: #e3f2fd;
+  border-color: #2196f3;
+  color: #1976d2;
+  transform: translateY(-1px);
+}
+
+.pdf-control-btn:active {
+  transform: translateY(0);
+}
+
+.pdf-content {
+  flex: 1;
+  background: white;
+  position: relative; /* 为绝对定位的iframe提供参照 */
+  overflow: hidden;
+  height: 100%; /* 占用flex容器的剩余空间 */
+  min-height: 0; /* 允许flex收缩 */
+}
+
+.pdf-iframe {
+  width: 100%;
+  height: 100%; /* 填满整个pdf-content容器 */
+  border: none;
+  position: absolute; /* 绝对定位确保完全填满容器 */
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: #f5f5f5;
+  /* 确保PDF以100%原始大小显示，无任何缩放或拟合 */
+  zoom: 100%;
+  -webkit-transform: scale(1);
+  transform: scale(1);
+  -moz-transform: scale(1);
+  -ms-transform: scale(1);
+  object-fit: none;
+  /* 确保图像渲染质量 */
+  image-rendering: -webkit-optimize-contrast;
+  image-rendering: crisp-edges;
+}
+
+/* PDF加载状态 */
+.pdf-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%; /* 填满整个内容区域 */
+  min-height: 0; /* 移除固定最小高度，完全依赖容器 */
+  background: #fafafa;
+  color: #666;
+}
+
+.loading-spinner {
+  width: 40px;
+  height: 40px;
+  border: 3px solid #f3f3f3;
+  border-top: 3px solid #2196f3;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+  margin-bottom: 16px;
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.loading-text {
+  font-size: 14px;
+  color: #666;
+}
+
+/* PDF错误状态 */
+.pdf-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%; /* 填满整个内容区域 */
+  min-height: 0; /* 移除固定最小高度，完全依赖容器 */
+  background: #fff5f5;
+  color: #d32f2f;
+  text-align: center;
+}
+
+.error-icon {
+  font-size: 48px;
+  margin-bottom: 16px;
+  opacity: 0.8;
+}
+
+.error-text {
+  font-size: 16px;
+  margin-bottom: 16px;
+  color: #666;
+}
+
+.retry-btn {
+  padding: 8px 16px;
+  background: #f44336;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 14px;
+  transition: background-color 0.2s ease;
+}
+
+.retry-btn:hover {
+  background: #d32f2f;
+}
+
+/* 无PDF状态 */
+.pdf-viewer.no-pdf {
+  background: #f9f9f9;
+  border: 2px dashed #ddd;
+}
+
+.no-pdf-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%; /* 填满整个内容区域 */
+  min-height: 0; /* 移除固定最小高度，完全依赖容器 */
+  text-align: center;
+}
+
+.no-pdf-icon {
+  font-size: 64px;
+  opacity: 0.4;
+  margin-bottom: 16px;
+}
+
+.no-pdf-text {
+  font-size: 18px;
+  color: #666;
+  margin-bottom: 8px;
+}
+
+.no-pdf-subtext {
+  font-size: 14px;
+  color: #999;
+}
+
+/* 响应式设计 */
+@media (max-width: 1200px) {
+  .invoice-content-container {
+    flex-direction: column;
+  }
+  
+  .pdf-viewer-container,
+  .tables-container {
+    max-width: 100%;
+    min-width: 100%;
+  }
+  
+  .pdf-viewer-container {
+    height: auto; /* 自适应高度 */
+    min-height: 400px; /* 设置合理的最小高度，不依赖视窗 */
+    flex: 0 0 auto;
+  }
+}
+
+@media (max-width: 768px) {
+  .pdf-controls {
+    flex-direction: column;
+    gap: 4px;
+  }
+  
+  .pdf-control-btn {
+    font-size: 11px;
+    padding: 4px 8px;
+  }
+  
+  .pdf-viewer-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 8px 12px;
+  }
+  
+  .invoice-content-container {
+    gap: 10px;
+    margin: 10px 0;
+  }
+}
+
+/* 表格容器在PDF布局中的调整 */
+.tables-container .storecode-table,
+.tables-container .accounting-table {
+  margin-bottom: 20px;
+}
+
+.tables-container table {
+  width: 100%;
+  min-width: 600px;
+}
+
+/* PDF查看器内iframe的优化 - 移除重复定义 */
+
+/* 移除重复的iframe样式定义 - 已在.pdf-iframe中统一定义 */
+
+/* 加载动画的改进 */
+.pdf-loading {
+  background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+}
+
+/* 控制按钮的图标样式 */
+.pdf-control-btn {
+  font-family: system-ui, -apple-system, sans-serif;
+}
+
+/* 高DPI屏幕优化 */
+@media (-webkit-min-device-pixel-ratio: 2), (min-resolution: 192dpi) {
+  .loading-spinner {
+    border-width: 2px;
+  }
+}
+
+/* 打印样式 */
+@media print {
+  .pdf-viewer-header,
+  .pdf-controls {
+    display: none;
+  }
+  
+  .invoice-content-container {
+    flex-direction: column;
+  }
+  
+  .pdf-viewer-container {
+    height: auto;
+    max-width: 100%;
+  }
+}
+
+/* 统一的PDF iframe样式 - 确保与容器完全匹配 */
+.pdf-viewer-container .pdf-content .pdf-iframe,
+.pdf-content iframe,
+iframe.pdf-iframe {
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important; /* 移除最小高度限制，让iframe完全填满容器 */
+  max-height: none !important;
+  position: absolute !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  border: none !important;
+  background: #f5f5f5 !important;
+  /* 确保PDF以100%原始大小显示 */
+  zoom: 100% !important;
+  -webkit-transform: scale(1) !important;
+  transform: scale(1) !important;
+  -moz-transform: scale(1) !important;
+  -ms-transform: scale(1) !important;
+  object-fit: none !important;
+  /* 确保图像渲染质量 */
+  image-rendering: -webkit-optimize-contrast !important;
+  image-rendering: crisp-edges !important;
+}
+
+/* 🔥 最高优先级修复 - 确保所有PDF容器正确高度 */
+.invoice-block .pdf-viewer-container,
+.pdf-viewer-container {
+  min-height: 0 !important; /* 强制移除所有固定最小高度 */
+}
+
+.invoice-block .pdf-viewer,
+.pdf-viewer {
+  min-height: 0 !important; /* 强制移除所有固定最小高度 */
+}

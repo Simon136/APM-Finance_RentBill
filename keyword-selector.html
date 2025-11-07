@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Keyword Selector Plugin</title>
+    <style>
+        .keyword-selector-container {
+            position: relative;
+            display: inline-block;
+            min-width: 350px;
+        }
+
+        .keyword-selector-button {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 3px 8px;
+            border: 1px solid #e0e6ea;
+            border-radius: 5px;
+            background: #f7f9fa;
+            font-size: 0.97em;
+            cursor: pointer;
+            outline: none;
+            transition: border 0.2s;
+            width: 350px;
+            height: 28px;
+        }
+
+        .keyword-selector-button:hover {
+            border-color: #4CAF50;
+        }
+
+        .keyword-selector-button:focus {
+            border-color: #4CAF50;
+            box-shadow: 0 0 0 2px rgba(76, 175, 80, 0.2);
+        }
+
+        .keyword-selector-arrow {
+            transition: transform 0.3s ease;
+            font-size: 12px;
+            color: #666;
+        }
+
+        .keyword-selector-arrow.open {
+            transform: rotate(180deg);
+        }
+
+        /* Modal overlay (overrides old dropdown) */
+        .keyword-dropdown {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.35);
+            display: none;
+            z-index: 2147483647;
+            padding: 20px 24px;
+            box-sizing: border-box;
+        }
+        .keyword-dropdown.open { display: block; }
+
+        .keyword-modal-panel {
+            background: #fff;
+            border-radius: 8px;
+            box-shadow: 0 6px 18px rgba(0,0,0,0.15);
+            max-width: 780px;
+            width: 100%;
+            margin: 4vh auto;
+            max-height: 88vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            border: 1px solid #dfe3e6;
+        }
+        .keyword-modal-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 12px 16px;
+            border-bottom: 1px solid #e6eaed;
+            background: #f8f9fa;
+        }
+        .keyword-modal-title { font-weight: 600; font-size: 15px; }
+        .keyword-modal-actions { display: flex; gap: 8px; }
+        .close-btn { border: none; background: transparent; font-size: 18px; cursor: pointer; line-height: 1; padding: 2px 6px; border-radius:4px; }
+        .close-btn:hover { background:#e9ecef; }
+
+        .keyword-modal-table-header { display: flex; background:#f1f3f4; border-bottom:1px solid #e0e6ea; font-weight:600; }
+        .keyword-modal-table-header .keyword-dropdown-column { flex:0 0 35%; padding:8px 12px; display:flex; align-items:center; justify-content:space-between; cursor:pointer; }
+        .keyword-modal-table-header .keyword-dropdown-column + .keyword-dropdown-column { border-left:1px solid #e0e6ea; }
+        .keyword-modal-table-header .keyword-dropdown-column:nth-child(2) { flex:0 0 45%; }
+        .keyword-modal-table-header .ops-head { flex:0 0 20%; cursor:default; justify-content:center; }
+
+        .keyword-modal-table-body { overflow-y:auto; flex:1; }
+
+        .keyword-dropdown-row { display:flex; border-bottom:1px solid #f1f3f4; }
+        .keyword-dropdown-row:last-child { border-bottom:none; }
+        .keyword-dropdown-row .keyword-dropdown-cell { flex:0 0 35%; }
+        .keyword-dropdown-row .keyword-dropdown-cell:nth-child(2) { flex:0 0 45%; }
+        .keyword-dropdown-row .keyword-dropdown-cell.ops-cell { flex:0 0 20%; display:flex; align-items:center; justify-content:center; }
+        .select-btn { padding:4px 10px; font-size:12px; border:1px solid #4CAF50; background:#fff; color:#2f7d31; border-radius:4px; cursor:pointer; }
+        .select-btn:hover { background:#4CAF50; color:#fff; }
+
+        .keyword-dropdown-header {
+            display: flex;
+            background: #f8f9fa;
+            border-bottom: 1px solid #e0e6ea;
+            font-weight: 700;
+            font-size: 0.9em;
+            color: #495057;
+        }
+
+        .keyword-dropdown-column {
+            flex: 1;
+            padding: 8px 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            cursor: pointer;
+            transition: background-color 0.2s;
+            font-weight: 700;
+        }
+
+        .keyword-dropdown-column:hover {
+            background: #e9ecef;
+        }
+
+        .keyword-dropdown-column:first-child {
+            border-right: 1px solid #e0e6ea;
+        }
+
+        .sort-icon {
+            margin-left: 5px;
+            font-size: 10px;
+            color: #6c757d;
+            opacity: 0.6;
+        }
+
+        .sort-icon.active {
+            opacity: 1;
+            color: #007bff;
+        }
+
+        .keyword-dropdown-content {
+            max-height: 350px;
+            overflow-y: auto;
+        }
+
+        .keyword-dropdown-row {
+            display: flex;
+            border-bottom: 1px solid #f1f3f4;
+            transition: background-color 0.2s;
+        }
+
+        .keyword-dropdown-row:hover {
+            background: #f8f9fa;
+        }
+
+        .keyword-dropdown-row:last-child {
+            border-bottom: none;
+        }
+
+        .keyword-dropdown-cell {
+            padding: 8px 12px;
+            font-size: 0.9em;
+            cursor: pointer;
+            word-wrap: break-word;
+            word-break: break-all;
+            line-height: 1.3;
+            min-height: 20px;
+        }
+
+        .keyword-dropdown-cell:first-child {
+            border-right: 1px solid #f1f3f4;
+            font-weight: 500;
+            color: #495057;
+            flex: 0 0 35%;
+        }
+
+        .keyword-dropdown-cell:last-child {
+            color: #6c757d;
+            flex: 0 0 65%;
+        }
+
+        .keyword-dropdown-loading {
+            padding: 20px;
+            text-align: center;
+            color: #6c757d;
+            font-style: italic;
+        }
+
+        .keyword-dropdown-error {
+            padding: 20px;
+            text-align: center;
+            color: #dc3545;
+            font-size: 0.9em;
+        }
+
+        /* Scrollbar styling */
+        .keyword-dropdown-content::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .keyword-dropdown-content::-webkit-scrollbar-track {
+            background: #f1f1f1;
+        }
+
+        .keyword-dropdown-content::-webkit-scrollbar-thumb {
+            background: #c1c1c1;
+            border-radius: 3px;
+        }
+
+        .keyword-dropdown-content::-webkit-scrollbar-thumb:hover {
+            background: #a8a8a8;
+        }
+    </style>
+</head>
+<body>
+    <!-- Keyword Selector Plugin -->
+    <div class="keyword-selector-container" id="keywordSelector">
+        <div class="keyword-selector-button" id="keywordButton" tabindex="0">
+            <span id="keywordButtonText">Keyword</span>
+            <span class="keyword-selector-arrow" id="keywordArrow">▼</span>
+        </div>
+        <div class="keyword-dropdown" id="keywordDropdown">
+            <div class="keyword-modal-panel" id="keywordModalPanel">
+                <div id="keywordActionToast" class="keyword-action-toast" style="display:none;"></div>
+                <div class="keyword-modal-header">
+                    <span class="keyword-modal-title">Keyword Selector</span>
+                    <div class="keyword-modal-search-group">
+                        <input type="text" id="keywordSearchInput" class="keyword-search-input" placeholder="Search..." />
+                        <button type="button" id="keywordSearchBtn" class="keyword-search-btn">Search</button>
+                    </div>
+                    <div class="keyword-modal-actions">
+                        <button class="add-btn" id="addBtn">Add</button>
+                        <button class="close-btn" id="keywordModalClose" aria-label="Close">×</button>
+                    </div>
+                </div>
+                <div id="keywordFilterStatus" class="keyword-filter-status" style="display:none;"></div>
+                <div class="keyword-dropdown-add-row" id="addRow" style="display:none;">
+                    <input type="text" class="add-keyword-input" id="addKeywordInput" placeholder="Enter keyword...">
+                    <select class="add-accounting-select" id="addAccountingSelect">
+                        <option value="">Select Accounting Item Number</option>
+                    </select>
+                    <button class="add-submit-btn" id="addSubmitBtn">Submit</button>
+                    <button class="add-cancel-btn" id="addCancelBtn">Cancel</button>
+                </div>
+                <div class="keyword-modal-table-header">
+                    <div class="keyword-dropdown-column" id="keywordColumnHeader">
+                        <span>Keyword</span>
+                        <span class="sort-icon" id="keywordSortIcon">▲</span>
+                    </div>
+                    <div class="keyword-dropdown-column" id="accountingColumnHeader">
+                        <span>Accounting Item Number</span>
+                        <span class="sort-icon" id="accountingSortIcon">▲</span>
+                    </div>
+                    <div class="keyword-dropdown-column ops-head">Operations</div>
+                </div>
+                <div class="keyword-modal-table-body" id="keywordDropdownContent">
+                    <div class="keyword-dropdown-loading">Loading keywords...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        class KeywordSelector {
+            constructor(containerId, options = {}) {
+                this.container = document.getElementById(containerId);
+                this.button = this.container.querySelector('#keywordButton');
+                this.buttonText = this.container.querySelector('#keywordButtonText');
+                this.arrow = this.container.querySelector('#keywordArrow');
+                this.dropdown = this.container.querySelector('#keywordDropdown');
+                this.dropdownContent = this.container.querySelector('#keywordDropdownContent');
+                
+                this.keywordColumnHeader = this.container.querySelector('#keywordColumnHeader');
+                this.accountingColumnHeader = this.container.querySelector('#accountingColumnHeader');
+                this.keywordSortIcon = this.container.querySelector('#keywordSortIcon');
+                this.accountingSortIcon = this.container.querySelector('#accountingSortIcon');
+
+                this.isOpen = false;
+                this.keywordSortOrder = 'asc'; // 'asc' or 'desc'
+                this.accountingSortOrder = 'asc';
+                this.data = [];
+                this.selectedItem = null;
+
+                this.apiUrl = options.apiUrl || 'https://mbglzwfkw5.execute-api.ap-southeast-1.amazonaws.com/dev/invoice-templates/HK/keyword_list';
+                this.region = options.region || 'HK';
+
+                this.init();
+            }
+
+            init() {
+                this.bindEvents();
+                this.loadData();
+            }
+
+            bindEvents() {
+                // Toggle modal
+                this.button.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    this.toggle();
+                });
+
+                // Keyboard support
+                this.button.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        this.toggle();
+                    }
+                });
+
+                // Sort events
+                this.keywordColumnHeader.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    this.sortByKeyword();
+                });
+                this.accountingColumnHeader.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    this.sortByAccounting();
+                });
+
+                // Click on overlay closes modal
+                this.dropdown.addEventListener('click', () => {
+                    this.close();
+                });
+                // Stop propagation inside panel
+                const panel = this.container.querySelector('#keywordModalPanel');
+                if (panel) panel.addEventListener('click', e => e.stopPropagation());
+                // Close button
+                const closeBtn = this.container.querySelector('#keywordModalClose');
+                if (closeBtn) closeBtn.addEventListener('click', (e) => { e.stopPropagation(); this.close(); });
+            }
+
+            async loadData() {
+                try {
+                    this.showLoading();
+                    
+                    const response = await window.ssoAuth.apiCall(this.apiUrl, {
+                        method: "GET"
+                    });
+                    if (!response.ok) {
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+                    
+                    const result = await response.json();
+                    
+                    if (result.template_type === 'keyword_list' && result.templates_text) {
+                        this.parseData(result.templates_text);
+                        this.renderData();
+                    } else {
+                        throw new Error('Invalid data format received');
+                    }
+                } catch (error) {
+                    console.error('Error loading keyword data:', error);
+                    this.showError('Failed to load keyword data. Please try again later.');
+                }
+            }
+
+            parseData(templatesText) {
+                const lines = templatesText.split('\n').filter(line => line.trim());
+                this.data = [];
+
+                // Skip header line
+                for (let i = 1; i < lines.length; i++) {
+                    const line = lines[i].trim();
+                    if (line) {
+                        // Parse CSV-like format with potential quotes
+                        const parts = this.parseCSVLine(line);
+                        if (parts.length >= 2) {
+                            this.data.push({
+                                keyword: parts[0].trim(),
+                                accountingItem: parts[1].trim().replace(/^"|"$/g, '') // Remove surrounding quotes
+                            });
+                        }
+                    }
+                }
+            }
+
+            parseCSVLine(line) {
+                const result = [];
+                let current = '';
+                let inQuotes = false;
+
+                for (let i = 0; i < line.length; i++) {
+                    const char = line[i];
+                    
+                    if (char === '"') {
+                        inQuotes = !inQuotes;
+                    } else if (char === ',' && !inQuotes) {
+                        result.push(current);
+                        current = '';
+                    } else {
+                        current += char;
+                    }
+                }
+                
+                result.push(current);
+                return result;
+            }
+
+            showLoading() {
+                this.dropdownContent.innerHTML = '<div class="keyword-dropdown-loading">Loading keywords...</div>';
+            }
+
+            showError(message) {
+                this.dropdownContent.innerHTML = `<div class="keyword-dropdown-error">${message}</div>`;
+            }
+
+            renderData() {
+                if (!this.data.length) {
+                    this.showError('No keyword data available');
+                    return;
+                }
+
+                let html = '';
+                this.data.forEach((item, index) => {
+                    html += `
+                        <div class="keyword-dropdown-row" data-index="${index}">
+                            <div class="keyword-dropdown-cell">${this.escapeHtml(item.keyword)}</div>
+                            <div class="keyword-dropdown-cell">${this.escapeHtml(item.accountingItem)}</div>
+                            <div class="keyword-dropdown-cell ops-cell"><button class="select-btn" data-index="${index}">Select</button></div>
+                        </div>`;
+                });
+
+                this.dropdownContent.innerHTML = html;
+
+                // Row click selection
+                this.dropdownContent.querySelectorAll('.keyword-dropdown-row').forEach(row => {
+                    row.addEventListener('click', () => {
+                        const index = parseInt(row.dataset.index);
+                        if (!isNaN(index)) this.selectItem(this.data[index]);
+                    });
+                });
+                // Button click selection
+                this.dropdownContent.querySelectorAll('.select-btn').forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        const index = parseInt(btn.dataset.index);
+                        if (!isNaN(index)) this.selectItem(this.data[index]);
+                    });
+                });
+            }
+
+            escapeHtml(text) {
+                const div = document.createElement('div');
+                div.textContent = text;
+                return div.innerHTML;
+            }
+
+            selectItem(item) {
+                this.selectedItem = item;
+                this.buttonText.textContent = item.keyword;
+                this.close();
+                
+                // Dispatch custom event
+                this.container.dispatchEvent(new CustomEvent('keywordSelected', {
+                    detail: {
+                        keyword: item.keyword,
+                        accountingItem: item.accountingItem
+                    }
+                }));
+            }
+
+            sortByKeyword() {
+                this.keywordSortOrder = this.keywordSortOrder === 'asc' ? 'desc' : 'asc';
+                this.data.sort((a, b) => {
+                    const comparison = a.keyword.localeCompare(b.keyword);
+                    return this.keywordSortOrder === 'asc' ? comparison : -comparison;
+                });
+                
+                this.updateSortIcons('keyword');
+                this.renderData();
+            }
+
+            sortByAccounting() {
+                this.accountingSortOrder = this.accountingSortOrder === 'asc' ? 'desc' : 'asc';
+                this.data.sort((a, b) => {
+                    const comparison = a.accountingItem.localeCompare(b.accountingItem);
+                    return this.accountingSortOrder === 'asc' ? comparison : -comparison;
+                });
+                
+                this.updateSortIcons('accounting');
+                this.renderData();
+            }
+
+            updateSortIcons(activeColumn) {
+                // Reset all icons
+                this.keywordSortIcon.classList.remove('active');
+                this.accountingSortIcon.classList.remove('active');
+
+                if (activeColumn === 'keyword') {
+                    this.keywordSortIcon.classList.add('active');
+                    this.keywordSortIcon.textContent = this.keywordSortOrder === 'asc' ? '▲' : '▼';
+                    this.accountingSortIcon.textContent = '▲';
+                } else if (activeColumn === 'accounting') {
+                    this.accountingSortIcon.classList.add('active');
+                    this.accountingSortIcon.textContent = this.accountingSortOrder === 'asc' ? '▲' : '▼';
+                    this.keywordSortIcon.textContent = '▲';
+                }
+            }
+
+            toggle() {
+                if (this.isOpen) {
+                    this.close();
+                } else {
+                    this.open();
+                }
+            }
+
+            open() {
+                this.isOpen = true;
+                this.dropdown.classList.add('open');
+                this.arrow.classList.add('open');
+                this.button.setAttribute('aria-expanded', 'true');
+            }
+
+            close() {
+                this.isOpen = false;
+                this.dropdown.classList.remove('open');
+                this.arrow.classList.remove('open');
+                this.button.setAttribute('aria-expanded', 'false');
+            }
+
+            // Public methods
+            getSelectedItem() {
+                return this.selectedItem;
+            }
+
+            setRegion(region) {
+                this.region = region;
+                this.apiUrl = `https://mbglzwfkw5.execute-api.ap-southeast-1.amazonaws.com/dev/invoice-templates/${region}/keyword_list`;
+                this.loadData();
+            }
+
+            refresh() {
+                this.loadData();
+            }
+        }
+
+        // Auto-initialize if container exists
+        document.addEventListener('DOMContentLoaded', function() {
+            if (document.getElementById('keywordSelector')) {
+                window.keywordSelector = new KeywordSelector('keywordSelector');
+                
+                // Listen for keyword selection
+                document.getElementById('keywordSelector').addEventListener('keywordSelected', function(e) {
+                    console.log('Keyword selected:', e.detail);
+                    // You can add custom handling here
+                });
+            }
+        });
+    </script>
+</body>
+</html>

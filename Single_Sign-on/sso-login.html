@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - Rent Bill System</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: white;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #333;
+        }
+
+        .login-container {
+            text-align: center;
+            max-width: 400px;
+            width: 90%;
+            padding: 60px 40px;
+        }
+
+        .login-logo {
+            width: 120px;
+            height: auto;
+            margin-bottom: 30px;
+            opacity: 0.9;
+        }
+
+        .system-title {
+            font-size: 48px;
+            font-weight: 700;
+            color: #2c3e50;
+            margin-bottom: 50px;
+            letter-spacing: -1px;
+        }
+
+        .login-button {
+            background: #0078d4;
+            color: white;
+            border: none;
+            padding: 16px 32px;
+            font-size: 16px;
+            font-weight: 600;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 280px;
+        }
+
+        .login-button:hover {
+            background: #106ebe;
+        }
+
+        .login-button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .loading-spinner {
+            display: none;
+            width: 16px;
+            height: 16px;
+            border: 2px solid #ffffff30;
+            border-top: 2px solid #ffffff;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-right: 8px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .error-message {
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            color: #dc2626;
+            padding: 12px;
+            border-radius: 4px;
+            margin-top: 20px;
+            display: none;
+            font-size: 14px;
+        }
+
+        @media (max-width: 600px) {
+            .login-container {
+                padding: 40px 20px;
+            }
+            
+            .login-logo {
+                width: 100px;
+            }
+            
+            .system-title {
+                font-size: 36px;
+            }
+            
+            .login-button {
+                width: 100%;
+                min-width: auto;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="login-container">
+        <img src="login.png" alt="Login" class="login-logo">
+        <h1 class="system-title">Rent Bill</h1>
+        
+        <button id="loginBtn" class="login-button">
+            <span class="loading-spinner" id="loadingSpinner"></span>
+            <span id="loginText">Sign in with Microsoft account</span>
+        </button>
+
+        <div id="sso-error" class="error-message"></div>
+        <div id="sso-loading" style="display: none;"></div>
+    </div>
+
+    <!-- 环境配置 -->
+    <script src="../js/env-config.js"></script>
+    <!-- MSAL.js 库 -->
+    <script src="../js/msal-browser.min.js"></script>
+    <!-- SSO 认证模块 -->
+    <script src="sso-auth.js?v=20250929-profile1"></script>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', async function() {
+            const loginBtn = document.getElementById('loginBtn');
+            const loginText = document.getElementById('loginText');
+            const loadingSpinner = document.getElementById('loadingSpinner');
+
+            // Initialize MSAL
+            console.log('🔐 Initializing SSO on login page...');
+            const initialized = await window.ssoAuth.initialize();
+            if (!initialized) {
+                console.error('🔐 Failed to initialize SSO');
+                showError('Failed to initialize authentication system');
+                return;
+            }
+
+            // 首先处理Azure AD的登录重定向回调
+            console.log('🔐 Handling redirect promise on login page...');
+            let redirectHandled = false;
+            try {
+                const response = await window.ssoAuth.msalInstance.handleRedirectPromise();
+                if (response && response.account) {
+                    console.log('🔐 Login redirect handled successfully on login page:', response.account.name);
+                    // 登录成功，立即重定向到目标页面
+                    redirectHandled = true;
+                    console.log('🔐 Login successful, redirecting to target page...');
+                    redirectToTargetPage();
+                    return;
+                }
+            } catch (error) {
+                console.error('🔐 Error handling redirect on login page:', error);
+                showError('Login callback handling failed: ' + error.message);
+                return;
+            }
+
+            // 如果没有回调，检查是否已经登录（但避免循环检查）
+            if (!redirectHandled) {
+                console.log('🔐 No redirect callback, checking existing auth status...');
+                
+                // 检查重定向循环
+                const lastCheck = localStorage.getItem('last_auth_check');
+                const now = Date.now();
+                if (lastCheck && (now - parseInt(lastCheck)) < 3000) {
+                    console.log('🔐 Recent auth check detected, skipping to avoid loop');
+                } else {
+                    localStorage.setItem('last_auth_check', now.toString());
+                    
+                    try {
+                        const isAuthenticated = await window.ssoAuth.checkAuthStatus();
+                        if (isAuthenticated) {
+                            console.log('🔐 User is already authenticated, redirecting...');
+                            redirectToTargetPage();
+                            return;
+                        }
+                    } catch (error) {
+                        console.error('🔐 Auth status check failed:', error);
+                    }
+                    
+                    // 清除检查标记
+                    localStorage.removeItem('last_auth_check');
+                }
+            }
+
+            console.log('🔐 User not authenticated, showing login button');
+
+            // Login button click event
+            loginBtn.addEventListener('click', async function() {
+                if (loginBtn.disabled) return;
+
+                console.log('🔐 Login button clicked');
+                // Show loading state
+                showLoading();
+                
+                try {
+                    await window.ssoAuth.login();
+                } catch (error) {
+                    console.error('🔐 Login failed:', error);
+                    hideLoading();
+                    showError('Login failed: ' + error.message);
+                }
+            });
+
+            function showLoading() {
+                loginBtn.disabled = true;
+                loadingSpinner.style.display = 'inline-block';
+                loginText.textContent = 'Redirecting...';
+            }
+
+            function hideLoading() {
+                loginBtn.disabled = false;
+                loadingSpinner.style.display = 'none';
+                loginText.textContent = 'Sign in with Microsoft account';
+            }
+
+            function showError(message) {
+                const errorDiv = document.getElementById('sso-error');
+                errorDiv.textContent = message;
+                errorDiv.style.display = 'block';
+            }
+
+            function redirectToTargetPage() {
+                // Check for saved redirect URL
+                const redirectUrl = localStorage.getItem('sso_redirect_after_login');
+                console.log('Saved redirect URL:', redirectUrl);
+                
+                if (redirectUrl) {
+                    localStorage.removeItem('sso_redirect_after_login');
+                    console.log('Redirecting to saved URL:', redirectUrl);
+                    window.location.href = redirectUrl;
+                } else {
+                    // Default redirect to upload page with default parameters (使用环境配置)
+                    const defaultUrl = window.ENV_CONFIG.getRedirectUri('upload') + '?region_country=HK&year_month=202507';
+                    console.log('Redirecting to default URL:', defaultUrl);
+                    window.location.href = defaultUrl;
+                }
+            }
+
+            // Check authentication status when page becomes visible
+            document.addEventListener('visibilitychange', async function() {
+                if (!document.hidden) {
+                    console.log('Page became visible, checking auth status...');
+                    const isAuthenticated = await window.ssoAuth.checkAuthStatus();
+                    if (isAuthenticated) {
+                        console.log('User authenticated after visibility change');
+                        redirectToTargetPage();
+                    }
+                }
+            });
+        });
+    </script>
+</body>
+</html>

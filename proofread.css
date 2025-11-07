@@ -1,0 +1,509 @@
+body {
+  font-family: Arial, sans-serif;
+  margin: 0;
+  padding: 20px;
+  background: linear-gradient(135deg, #2c3e50 0%, #34495e 50%, #3d4956 100%);
+  min-height: 100vh;
+  padding-top: 130px !important; /* 统一为130px，与HTML内联样式一致 */
+}
+.container {
+  width: 100%;
+  max-width: 100vw;
+  margin: auto;
+  background: rgba(255,255,255,0.95);
+  padding: 40px 32px;
+  border-radius: 15px;
+  box-shadow: 0 12px 40px rgba(0,0,0,0.3);
+  box-sizing: border-box;
+  transition: max-width 0.3s, padding 0.3s;
+}
+@media (max-width: 800px) {
+  .container {
+    padding: 16px 4px;
+    border-radius: 8px;
+    max-width: 100vw;
+  }
+  body {
+    padding-top: 130px !important; /* 与桌面版保持一致 */
+  }
+}
+h1 {
+  color: #2c3e50;
+  text-align: center;
+  margin-bottom: 35px;
+  text-shadow: 0 2px 4px rgba(0,0,0,0.1);
+  font-size: 28px;
+}
+h2 {
+  color: #2c3e50;
+  text-align: left;
+  margin: 30px 0 15px 0;
+  font-size: 22px;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.05);
+}
+.invoice-block {
+  margin-bottom: 2em;
+  border: 1px solid #eee;
+  padding: 1.5em;
+  border-radius: 12px;
+  background: #f8fafb;
+  box-shadow: 0 2px 8px rgba(44,62,80,0.07);
+  min-height: calc(100vh - 200px); /* 增大高度，减少约束 */
+  max-height: calc(100vh - 80px) !important; /* 强制优先级，几乎占满视口 */
+  height: calc(100vh - 80px); /* 添加固定高度确保容器足够高 */
+  overflow-y: visible !important; /* 移除滚动，让内容完全可见 */
+  overflow-x: hidden !important; /* 防止横向滚动 */
+  display: flex;
+  flex-direction: column;
+}
+
+/* 响应式调整 */
+@media (max-width: 800px) {
+  .invoice-block {
+    min-height: calc(100vh - 200px); /* 移动端也要有足够高度 */
+    height: calc(100vh - 150px); /* 移动端固定高度 */
+    padding: 1em;
+  }
+}
+
+/* 优化 invoice-block 内部布局 */
+.invoice-block .invoice-content-container {
+  flex: 1;
+  display: flex;
+  gap: 1.5em;
+  min-height: 0; /* 允许子元素缩小 */
+  height: 100%; /* 确保填满父容器 */
+}
+
+.invoice-block .pdf-viewer-container {
+  flex: 0 0 30%; /* PDF区域占30%宽度，减少空间占用 */
+  min-height: 0; /* 移除固定最小高度，让容器完全依赖父容器 */
+  height: 100%; /* 填满整个容器高度 */
+}
+
+.invoice-block .tables-container {
+  flex: 1; /* 表格区域占剩余空间（约70%） */
+  overflow-y: visible !important; /* 移除表格容器滚动，让内容完全可见 */
+  overflow-x: hidden !important; /* 防止横向滚动 */
+  min-height: 0;
+}
+
+/* 移动端布局调整 */
+@media (max-width: 1200px) {
+  .invoice-block .invoice-content-container {
+    flex-direction: column;
+    height: 100%; /* 保持填满父容器 */
+    min-height: calc(100vh - 300px); /* 确保移动端也有足够高度 */
+  }
+  
+  .invoice-block .pdf-viewer-container {
+    flex: 0 0 auto;
+    min-height: 400px; /* 移动端使用合理的固定最小高度 */
+    height: auto;
+  }
+}
+
+/* Amount comparison styles */
+.amount-comparison {
+  margin-left: 10px;
+  padding: 4px 8px;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 500;
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.amount-comparison.match {
+  background-color: #d4f7d4;
+  color: #2e8b2e;
+  border: 1px solid #90ee90;
+}
+
+.amount-comparison.mismatch {
+  background-color: #ffe6e6;
+  color: #dc3545;
+  border: 1px solid #ffb3b3;
+}
+
+.amount-comparison .status-icon {
+  font-weight: bold;
+  margin-left: 5px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin-top: 1em;
+  background: #fff;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(44,62,80,0.07);
+}
+th, td {
+  border: 1px solid #bdc3c7;
+  padding: 12px 15px;
+  text-align: left;
+  font-size: 15px;
+}
+th {
+  background: #34495e;
+  color: white;
+  font-weight: 600;
+}
+.error {
+  color: #e74c3c;
+  font-weight: 500;
+}
+.loading {
+  color: #888;
+}
+.invoice-fields-table {
+  margin-bottom: 1em;
+  background: #fafafa;
+  border-radius: 8px;
+  border: 1px solid #ccc;
+  box-shadow: 0 1px 4px rgba(44,62,80,0.04);
+}
+.invoice-fields-table td {
+  border: none;
+  padding: 8px 12px;
+  font-size: 15px;
+}
+.action-button {
+  padding: 6px 12px;
+  margin: 2px;
+  border: 1px solid #3498db;
+  border-radius: 4px;
+  background-color: #3498db;
+  color: white;
+  cursor: pointer;
+  font-size: 14px;
+  transition: background-color 0.3s;
+}
+.action-button:hover {
+  background-color: #2980b9;
+}
+.confirmed-button {
+  background-color: #27ae60;
+  border-color: #27ae60;
+}
+.confirmed-button:hover {
+  background-color: #219653;
+}
+.modify-button {
+  background-color: #f39c12;
+  border-color: #f39c12;
+  color: white;
+}
+.modify-button:hover {
+  background-color: #e67e22;
+}
+
+/* Style for summary bar  */
+#summary-bar {
+  background: #fff !important;
+  border-radius: 8px;
+  padding: 8px 18px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.03);
+  display: flex !important;
+  align-items: center;
+  gap: 12px;
+  min-height: 0;
+  margin-bottom: 18px;
+  font-size: 17px;
+  color: #2c3e50;
+  font-weight: 500;
+  border: none;
+  position: fixed !important;
+  top: 60px !important;
+  left: 0 !important;
+  right: 0 !important;
+  z-index: 999 !important;
+  width: 100% !important;
+  box-sizing: border-box;
+}
+/* Style for summary bar filters */
+.summary-filter {
+  padding: 4px 16px 4px 10px;
+  border-radius: 20px;
+  background: #e6f3fa;
+  color: #217093;
+  font-weight: 500;
+  margin-right: 2px;
+  transition: background 0.18s, color 0.18s, box-shadow 0.18s;
+  border: none;
+  cursor: pointer;
+  user-select: none;
+  font-size: 0.98em;
+  box-shadow: none;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.summary-filter.active {
+  background: #217093;
+  color: #fff;
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(33,112,147,0.10);
+}
+.summary-filter:hover:not(.active) {
+  background: #cbe6f5;
+  color: #217093;
+}
+@media (max-width: 700px) {
+  #summary-bar { flex-direction: column; align-items: flex-start; padding: 8px 6px; gap: 8px; top: 80px; }
+}
+
+/* Editable cell styles */
+.editable-cell[contenteditable="true"] {
+  border: 2px solid #3498db !important;
+  background-color: #f8f9fa !important;
+  padding: 5px !important;
+  outline: none;
+}
+
+.cancel-button {
+  background-color: #e74c3c;
+  border-color: #e74c3c;
+  color: white;
+}
+
+.cancel-button:hover {
+  background-color: #c0392b;
+}
+
+.submit-button {
+  background-color: #27ae60;
+  border-color: #27ae60;
+  color: white;
+}
+
+.submit-button:hover {
+  background-color: #219653;
+}
+
+.human-confirmed {
+  background-color: #bbdefb;
+  color: #0d47a1;
+  font-weight: 600;
+}
+
+.human-confirmed td:first-child {
+  position: relative;
+  padding-left: 12px;
+}
+
+.human-confirmed td:first-child::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  background-color: #1976d2;
+}
+
+/* Accounting action row styles */
+.action-row {
+  background-color: #f8f9fa !important;
+}
+
+.action-row td {
+  border-bottom: 2px solid #dee2e6 !important;
+}
+
+/* Accounting button styles */
+.accounting-confirmed-button,
+.accounting-modify-button,
+.accounting-cancel-button {
+  transition: all 0.2s ease;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.accounting-confirmed-button:hover {
+  background: #229954 !important;
+  transform: translateY(-1px);
+  box-shadow: 0 2px 4px rgba(39, 174, 96, 0.3);
+}
+
+.accounting-modify-button:hover {
+  background: #2980b9 !important;
+  transform: translateY(-1px);
+  box-shadow: 0 2px 4px rgba(52, 152, 219, 0.3);
+}
+
+.accounting-cancel-button:hover {
+  background: #c0392b !important;
+  transform: translateY(-1px);
+  box-shadow: 0 2px 4px rgba(231, 76, 60, 0.3);
+}
+
+/* Accounting item row styles */
+.accounting-item-row.editing .user-accounting-item {
+  background-color: #fff3cd;
+  border: 1px solid #ffeaa7;
+}
+
+/* Force left alignment and reset layout for all accounting item row cells */
+/* Higher specificity to override .tables-container table tr:first-child td */
+.tables-container .accounting-table .accounting-item-row td {
+  text-align: left !important;
+  padding: 12px 15px !important;
+  vertical-align: top !important;
+  box-sizing: content-box !important;
+  min-height: auto !important;
+}
+
+/* Blue styling for Accounting Item No.(User) column when it has user data */
+/* Use high specificity to override inline styles */
+tr[style] .user-accounting-item.has-user-data,
+tr .user-accounting-item.has-user-data,
+.accounting-item-row .user-accounting-item.has-user-data,
+th.has-user-data {
+  background-color: #bbdefb !important;
+  color: #0d47a1 !important;
+  background: #bbdefb !important;
+  font-weight: 600 !important;
+}
+
+/* Gray styling for excluded items - highest priority */
+tr[style] .user-accounting-item.excluded-item,
+tr .user-accounting-item.excluded-item,
+.accounting-item-row .user-accounting-item.excluded-item {
+  background-color: #e0e0e0 !important;
+  color: #616161 !important;
+  background: #e0e0e0 !important;
+  font-weight: 500 !important;
+}
+
+.user-accounting-item input {
+  width: 100% !important;
+  border: 1px solid #ddd !important;
+  padding: 4px !important;
+  border-radius: 4px !important;
+  font-size: inherit !important;
+  font-family: inherit !important;
+}
+
+/* External Document No.(AI) cell with confirmed button */
+.external-doc-container {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  justify-content: space-between;
+  min-height: 50px;
+}
+
+.external-doc-text {
+  font-weight: normal;
+  margin-bottom: 8px;
+}
+
+.confirmed-button-container {
+  margin-top: 8px;
+  align-self: flex-end;
+}
+
+.external-doc-container .confirmed-button-hover {
+  background-color: #2196F3 !important;
+  border: none !important;
+  color: white !important;
+  padding: 6px 10px !important;
+  border-radius: 4px !important;
+  cursor: pointer !important;
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  white-space: nowrap !important;
+  transition: all 0.2s ease !important;
+}
+
+.external-doc-container .confirmed-button-hover:hover {
+  background-color: #1976D2 !important;
+  transform: translateY(-1px) !important;
+  box-shadow: 0 3px 8px rgba(33, 150, 243, 0.3) !important;
+}
+
+.confirmed-timer-display {
+  margin-left: 6px;
+  padding: 2px 4px;
+  background: rgba(255,255,255,0.3);
+  border-radius: 2px;
+  font-size: 10px;
+  color: #2c3e50;
+  font-weight: 500;
+}
+
+/* ================= Add Keyword Inline Button ================= */
+.semantic-cell {
+  vertical-align: top;
+}
+.semantic-cell .semantic-text {
+  white-space: normal;
+  line-height: 1.45;
+  word-break: break-word;
+  margin: 0;
+}
+
+/* New placement: button appears under item name text */
+.item-name-cell { vertical-align: top; }
+.item-name-cell .item-name-text {
+  white-space: normal;
+  line-height: 1.35;
+  word-break: break-word;
+  margin: 0 0 4px 0;
+}
+.ai-coding-sem-cell { vertical-align: top; white-space: normal; }
+.ai-coding-sem-cell[colspan="3"] { min-width: 480px; }
+.ai-option-row { margin-bottom:4px; }
+.ai-option-row:last-child { margin-bottom:0; }
+.ai-option-row input[type=radio]{ cursor:pointer; margin-right:4px; }
+.ai-opt-label { font-size:12px; line-height:1.3; word-break:break-word; }
+.add-keyword-inline-btn {
+  display: inline-block;
+  padding: 4px 10px;
+  font-size: 12px;
+  line-height: 1.2;
+  background: #2563eb;
+  color: #fff;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background .15s ease, transform .15s ease;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.15);
+}
+.add-keyword-inline-btn:hover {
+  background: #1d4ed8;
+  transform: translateY(-1px);
+}
+.add-keyword-inline-btn:active {
+  background: #1e40af;
+  transform: translateY(0);
+}
+.add-keyword-inline-btn:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+/* Deleted Invoice Styles */
+.deleted-invoice {
+  background-color: #f8f8f8;
+  border-left: 4px solid #e74c3c;
+  padding: 16px;
+  margin-bottom: 12px;
+  border-radius: 4px;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+
+.deleted-summary-line {
+  font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+  font-size: 12px;
+  color: #666;
+  line-height: 1.5;
+  word-break: break-all;
+  background-color: #ffffff;
+  padding: 8px 12px;
+  border-radius: 3px;
+  border: 1px solid #ddd;
+}

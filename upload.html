@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Upload Invoice Summary</title>
+  <link rel="stylesheet" href="topbar.css" />
+  <script src="js/env-config.js"></script>
+  <script src="js/bat-generator.js"></script>
+  <script src="js/msal-browser.min.js"></script>
+  <script src="Single_Sign-on/sso-auth.js?v=20251020v1"></script>
+  <script src="js/api-config.js"></script>
+  <style>
+    body { font-family: Arial, sans-serif; margin:0; padding:20px; background:linear-gradient(135deg,#2c3e50 0%,#34495e 50%,#3d4956 100%); min-height:100vh; }
+  .container { width:100%; max-width:100vw; margin:auto; background:rgba(255,255,255,0.95); padding:20px 32px; border-radius:15px; box-shadow:0 12px 40px rgba(0,0,0,.3); box-sizing:border-box; }
+    @media (max-width:800px){ .container { padding:16px 4px; border-radius:8px; } }
+    #auth-status { font-size:13px; margin:6px 0 4px 0; min-height:18px; }
+    /* Restored legacy invoice table styles */
+    table.invoice-table { border-collapse:collapse; width:100%; margin-top:10px; background:#fff; border-radius:8px; overflow:hidden; box-shadow:0 2px 8px rgba(44,62,80,0.07); }
+    .invoice-table th, .invoice-table td { border:1px solid #bdc3c7; padding:12px 15px; text-align:left; font-size:15px; }
+    .invoice-table th { background:#34495e; color:#fff; font-weight:600; }
+    .invoice-table th.sortable { cursor:pointer; user-select:none; position:relative; }
+    .invoice-table th.sortable:after { content:''; display:inline-block; margin-left:6px; border-width:5px 4px 0 4px; border-style:solid; border-color:#fff transparent transparent transparent; opacity:.5; transition:transform .2s; }
+    .invoice-table th.sortable.sorted-asc:after { border-width:0 4px 5px 4px; border-color:transparent transparent #fff transparent; transform:translateY(-2px); }
+    .invoice-table th.sortable.sorted-desc:after { border-width:5px 4px 0 4px; border-color:#fff transparent transparent transparent; transform:translateY(2px); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div id="steps-nav-mount"></div>
+    <div id="auth-status"></div>
+  <div id="app-shell"></div>
+  </div>
+  <script>
+    document.addEventListener('DOMContentLoaded', async () => {
+      const statusEl = document.getElementById('auth-status');
+      const show = (msg,color) => { if(statusEl) statusEl.innerHTML = '<span style="color:'+color+';font-weight:500;">'+msg+'</span>'; };
+      try {
+        const ok = await window.ssoAuth.initialize();
+        if(!ok){ show('SSO init failed, redirecting...','#e74c3c'); setTimeout(()=>location.href=window.ENV_CONFIG.getRedirectUri('login'),1200); return; }
+        let redirectHandled=false;
+        try { const resp = await window.ssoAuth.msalInstance.handleRedirectPromise(); if(resp&&resp.account){ window.ssoAuth.currentUser=resp.account; redirectHandled=true; show('登录成功！正在加载数据...','#27ae60'); } } catch(e){ console.warn('[Auth] redirect handle',e); }
+        let authed=false;
+        if(redirectHandled){ authed=true; try{ await window.ssoAuth.getApiAccessToken(); }catch(_){} }
+        else { try { authed = await window.ssoAuth.checkAuthStatus(); } catch(e){ console.error('[Auth] check',e); } if(authed){ try{ await window.ssoAuth.getApiAccessToken(); }catch(_){} } }
+        if(!authed){ localStorage.setItem('sso_redirect_after_login', location.href); show('未认证，跳转登录...','#e67e22'); setTimeout(()=>location.href=window.ENV_CONFIG.getRedirectUri('login'),1000); return; }
+        const p=new URLSearchParams(location.search); let changed=false; if(!p.has('region_country')){ p.set('region_country','HK'); changed=true; } if(!p.has('year_month')){ p.set('year_month','202507'); changed=true; } if(changed){ location.search='?'+p.toString(); return; }
+        show('已认证','#27ae60'); setTimeout(()=>{ if(statusEl) statusEl.textContent=''; },1500);
+        document.dispatchEvent(new CustomEvent('auth-ready'));
+      } catch(err){ console.error('[Auth] fatal',err); show('认证失败: '+(err.message||err),'#e74c3c'); setTimeout(()=>location.href=window.ENV_CONFIG.getRedirectUri('login'),2000); }
+    });
+  </script>
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+  <script type="module">
+    import { mountStepsNavBar } from './vue/components/StepsNavBar.js';
+    try { mountStepsNavBar('#steps-nav-mount'); } catch(e){ console.error('[StepsNavBar] mount failed', e); }
+  </script>
+  <script type="module">
+    import { initSimpleRouter } from './vue/router/simpleRouter.js?v=20250929a';
+    import { setRegionYear, loadInvoices } from './vue/stores/appState.js';
+    function start(){ const mount=document.getElementById('app-shell'); if(!mount){ console.warn('[SPA] mount missing'); return; } const params=new URLSearchParams(location.search); const region=params.get('region_country')||'HK'; const ym=params.get('year_month')||null; setRegionYear(region, ym); if(ym) loadInvoices(); initSimpleRouter(mount); }
+    if(window.ssoAuth && window.ssoAuth.currentUser) start(); else document.addEventListener('auth-ready', start);
+  </script>
+  <!-- Legacy upload & table removed; Vue UploadStep active -->
+</body>
+</html>

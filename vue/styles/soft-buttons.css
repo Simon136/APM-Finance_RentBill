@@ -1,0 +1,11 @@
+/* Unified soft action button style (normal 30px height) */
+.soft-action-btn {
+  font-size:12px;
+  height:30px;
+  line-height:18px; /* keep text centered with padding */
+  padding:6px 14px !important; /* enforce consistent sizing overriding ElButton defaults */
+  border-radius:4px !important;
+  box-sizing:border-box;
+  font-weight:500;
+}
+.soft-action-btn[disabled] { opacity:.55; cursor:not-allowed !important; }

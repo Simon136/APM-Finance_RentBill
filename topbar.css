@@ -1,0 +1,146 @@
+/* Topbar and related styles extracted from HTMLs */
+.csv-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 16px 4px 10px;
+  border-radius: 20px;
+  background: #e6f3fa;
+  color: #217093;
+  font-weight: 500;
+  font-size: 0.98em;
+  text-decoration: none;
+  transition: background 0.18s, color 0.18s, box-shadow 0.18s;
+  min-width: 0;
+  box-shadow: none;
+  height: 32px;
+  border: none;
+  cursor: pointer;
+}
+.csv-btn:hover {
+  background: #cbe6f5;
+  color: #217093;
+}
+.topbar {
+  display: flex !important;
+  align-items: center;
+  justify-content: flex-start;
+  background: #fff !important;
+  padding: 8px 18px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.03);
+  gap: 12px;
+  flex-wrap: wrap;
+  min-height: 0;
+  margin-bottom: 10px; /* tightened from 18px */
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  z-index: 1000 !important;
+  width: 100% !important;
+  box-sizing: border-box;
+  overflow: visible !important; /* ensure dropdowns/menus not clipped */
+}
+@media (max-width: 700px) {
+  .topbar { flex-direction: column; align-items: flex-start; padding: 8px 6px; gap: 8px; }
+  .steps-flow { margin-bottom: 4px; }
+}
+.steps-flow {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  min-width: 0;
+  flex-shrink: 0;
+}
+.step-item { display: flex; align-items: center; }
+.step-link {
+  display: flex; align-items: center; gap: 8px;
+  padding: 4px 16px 4px 10px;
+  border-radius: 20px;
+  background: #e6f3fa;
+  color: #217093;
+  font-weight: 500;
+  font-size: 0.98em;
+  text-decoration: none;
+  transition: background 0.18s, color 0.18s, box-shadow 0.18s;
+  min-width: 0;
+  box-shadow: none;
+  height: 32px;
+}
+.step-link .step-number {
+  display: flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px; border-radius: 50%;
+  background: #bfe0f0; color: #217093; font-weight: 600; font-size: 0.95em;
+  transition: background 0.18s, color 0.18s;
+}
+.step-link.active {
+  background: #217093; color: #fff; font-weight: 700;
+  box-shadow: 0 2px 8px rgba(33,112,147,0.10);
+}
+.step-link.active .step-number {
+  background: #fff; color: #217093; border: 1.5px solid #217093;
+}
+.step-link:hover:not(.active) { background: #cbe6f5; color: #217093; }
+.step-arrow {
+  width: 18px; height: 2px; background: #d2e6f2; margin: 0 4px; border-radius: 1px; position: relative;
+}
+.step-arrow::after {
+  content: ''; position: absolute; right: -5px; top: -3px;
+  border-top: 4px solid transparent; border-bottom: 4px solid transparent; border-left: 6px solid #d2e6f2;
+}
+.topbar-filters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin-left: auto;
+}
+.topbar-filters-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.topbar-filters-center {
+  display: flex;
+  flex-direction: row; /* 水平排列 */
+  align-items: center; /* 垂直居中 */
+  gap: 10px; /* 恢复正常间距 */
+  min-width: 0;
+  margin-left: 20px; /* 在步骤流程后添加一些间距 */
+}
+.topbar-filters-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin-left: auto;
+  overflow: visible !important; /* 确保下拉框可以显示 */
+  position: relative !important; /* 确保dropdown可以正确定位 */
+}
+.topbar-filter-group {
+  display: flex;
+  flex-direction: row; /* horizontal layout per proofread page design */
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  overflow: visible !important; /* dropdown visibility */
+  position: relative !important;
+}
+.topbar-filter-group label {
+  font-size: 0.88em; color: #6b7a86; margin-bottom: 0;
+  line-height: 1.1;
+  display: none;
+}
+.topbar-filter-group select, .topbar-filter-group input[type="date"] {
+  padding: 3px 8px; border: 1px solid #e0e6ea; border-radius: 5px;
+  background: #f7f9fa; font-size: 0.97em; outline: none; transition: border 0.2s;
+  min-width: 0; width: 140px; /* 适合水平布局的宽度 */
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.topbar-filter-group input[type="date"] { width: 140px; } /* 保持一致的宽度 */
+.topbar-filter-group select:focus, .topbar-filter-group input[type="date"]:focus {
+  border: 1.5px solid #6bb7c7;
+}

@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-widt            function redirectToTargetPage() {
+                // 显示成功消息
+                document.querySelector('.callback-title').textContent = '登录成功！';
+                document.querySelector('.callback-message').textContent = '正在跳转到系统...';
+
+                setTimeout(() => {
+                    // 检查是否有保存的重定向URL
+                    const redirectUrl = localStorage.getItem('sso_redirect_after_login');
+                    if (redirectUrl) {
+                        localStorage.removeItem('sso_redirect_after_login');
+                        window.location.href = redirectUrl;
+                    } else {
+                        // 默认重定向到上传页面
+                        window.location.href = '../upload.html?region_country=HK&year_month=202509';
+                    }
+                }, 1500);
+            }1.0">
+    <title>登录回调处理</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0;
+            color: #333;
+        }
+
+        .callback-container {
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+            padding: 50px;
+            text-align: center;
+            max-width: 400px;
+            width: 90%;
+        }
+
+        .loading-icon {
+            width: 60px;
+            height: 60px;
+            border: 4px solid #e2e8f0;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 30px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .callback-title {
+            font-size: 24px;
+            font-weight: 600;
+            color: #2d3748;
+            margin-bottom: 15px;
+        }
+
+        .callback-message {
+            font-size: 16px;
+            color: #718096;
+            margin-bottom: 30px;
+        }
+
+        .error-message {
+            background: #fed7d7;
+            border: 1px solid #feb2b2;
+            color: #c53030;
+            padding: 15px;
+            border-radius: 10px;
+            margin-top: 20px;
+            display: none;
+        }
+
+        .retry-button {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            font-size: 16px;
+            font-weight: 600;
+            border-radius: 25px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin-top: 20px;
+        }
+
+        .retry-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.3);
+        }
+    </style>
+</head>
+<body>
+    <div class="callback-container">
+        <div class="loading-icon"></div>
+        <h2 class="callback-title">处理登录信息</h2>
+        <p class="callback-message">正在验证您的身份，请稍候...</p>
+        
+        <div id="error-container" class="error-message"></div>
+        <button id="retry-btn" class="retry-button" style="display: none;">重试登录</button>
+    </div>
+
+    <!-- MSAL.js 库 -->
+    <script src="../js/msal-browser.min.js"></script>
+    <!-- SSO 认证模块 -->
+    <script src="sso-auth.js?v=20250901"></script>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', async function() {
+            const errorContainer = document.getElementById('error-container');
+            const retryBtn = document.getElementById('retry-btn');
+
+            try {
+                // 初始化 MSAL 并处理重定向响应
+                const initialized = await window.ssoAuth.initialize();
+                if (!initialized) {
+                    throw new Error('认证系统初始化失败');
+                }
+
+                // 检查认证状态
+                const isAuthenticated = await window.ssoAuth.checkAuthStatus();
+                if (isAuthenticated) {
+                    // 认证成功，重定向到目标页面
+                    redirectToTargetPage();
+                } else {
+                    throw new Error('认证失败，请重试');
+                }
+
+            } catch (error) {
+                console.error('Callback error:', error);
+                showError(error.message || '登录过程中发生错误');
+            }
+
+            function redirectToTargetPage() {
+                // 显示成功消息
+                document.querySelector('.callback-title').textContent = '登录成功！';
+                document.querySelector('.callback-message').textContent = '正在跳转到系统...';
+
+                setTimeout(() => {
+                    // 检查是否有保存的重定向URL
+                    const redirectUrl = localStorage.getItem('sso_redirect_after_login');
+                    if (redirectUrl) {
+                        localStorage.removeItem('sso_redirect_after_login');
+                        window.location.href = redirectUrl;
+                    } else {
+                        // 默认重定向到上传页面（主页面）
+                        window.location.href = '../upload.html?region_country=HK&year_month=202509';
+                    }
+                }, 1500);
+            }
+
+            function showError(message) {
+                document.querySelector('.loading-icon').style.display = 'none';
+                document.querySelector('.callback-title').textContent = '登录失败';
+                document.querySelector('.callback-message').textContent = '';
+                
+                errorContainer.textContent = message;
+                errorContainer.style.display = 'block';
+                
+                retryBtn.style.display = 'inline-block';
+            }
+
+            retryBtn.addEventListener('click', function() {
+                window.location.href = 'sso-login.html';
+            });
+        });
+    </script>
+</body>
+</html>

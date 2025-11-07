@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Check Invoice - Accounting Mapping</title>
+  <link rel="stylesheet" href="topbar.css">
+  <link rel="stylesheet" href="proofread.css">
+  <link rel="stylesheet" href="keyword-selector.css">
+  <link rel="stylesheet" href="pdf-viewer.css">
+  <link rel="stylesheet" href="vue/styles/vue-proofread-layout.css">
+  <link rel="stylesheet" href="vue/styles/soft-buttons.css">
+  <!-- Element Plus (added for soft pastel action buttons) -->
+  <link rel="stylesheet" href="https://unpkg.com/element-plus@2.4.2/dist/index.css" />
+  <script src="https://unpkg.com/element-plus@2.4.2/dist/index.full.global.js" onload="console.log('[ElementPlus] Loaded successfully', !!window.ElementPlus);" onerror="console.error('[ElementPlus] Failed to load');"></script>
+  <!-- 环境配置 -->
+  <script src="js/env-config.js"></script>
+  <!-- MSAL.js 库 -->
+  <script src="js/msal-browser.min.js"></script>
+  <!-- SSO 认证模块 -->
+  <script src="Single_Sign-on/sso-auth.js?v=20251105v1"></script>
+  <!-- API 配置 -->
+  <script src="js/api-config.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.11.338/pdf.min.js"></script>
+  <!-- PDF 优化配置 -->
+  <script src="js/pdf-optimization-config.js?v=20251105v1"></script>
+  <!-- 已迁移到纯 Vue + pdf.js 渲染，移除旧 pdf 预加载/懒加载脚本 -->
+  <!-- keyword-selector.js 已迁移为 Vue 组件并移除 -->
+  <!-- 旧 PDF 修复脚本已删除 -->
+  <style>
+    /* 强制修复topbar样式 */
+    .topbar {
+      position: fixed !important;
+      top: 0 !important;
+      left: 0 !important;
+      right: 0 !important;
+      z-index: 1000 !important;
+      background: #fff !important;
+      width: 100% !important;
+      display: flex !important;
+      align-items: center !important;
+      justify-content: flex-start !important;
+      padding: 8px 18px !important;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.03) !important;
+      gap: 12px !important;
+      flex-wrap: wrap !important;
+      min-height: 0 !important;
+      margin-bottom: 18px !important;
+      box-sizing: border-box !important;
+      overflow: visible !important; /* 确保下拉框可以显示在topbar外部 */
+    }
+    
+    .steps-flow {
+      display: flex !important;
+      align-items: center !important;
+      gap: 0 !important;
+      min-width: 0 !important;
+      flex-shrink: 0 !important;
+    }
+    
+    .step-item {
+      display: flex !important;
+      align-items: center !important;
+    }
+    
+    .step-link {
+      display: flex !important;
+      align-items: center !important;
+      gap: 8px !important;
+      padding: 4px 16px 4px 10px !important;
+      border-radius: 20px !important;
+      background: #e6f3fa !important;
+      color: #217093 !important;
+      font-weight: 500 !important;
+      font-size: 0.98em !important;
+      text-decoration: none !important;
+      transition: background 0.18s, color 0.18s, box-shadow 0.18s !important;
+      min-width: 0 !important;
+      box-shadow: none !important;
+      height: 32px !important;
+    }
+    
+    .step-link .step-number {
+      display: flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      width: 20px !important;
+      height: 20px !important;
+      border-radius: 50% !important;
+      background: #bfe0f0 !important;
+      color: #217093 !important;
+      font-weight: 600 !important;
+      font-size: 0.95em !important;
+      transition: background 0.18s, color 0.18s !important;
+    }
+    
+    .step-link.active {
+      background: #217093 !important;
+      color: #fff !important;
+      font-weight: 700 !important;
+      box-shadow: 0 2px 8px rgba(33,112,147,0.10) !important;
+    }
+    
+    .step-link.active .step-number {
+      background: #fff !important;
+      color: #217093 !important;
+      border: 1.5px solid #217093 !important;
+    }
+    
+    .step-link:hover:not(.active) {
+      background: #cbe6f5 !important;
+      color: #217093 !important;
+    }
+    
+    .step-arrow {
+      width: 18px !important;
+      height: 2px !important;
+      background: #d2e6f2 !important;
+      margin: 0 4px !important;
+      border-radius: 1px !important;
+      position: relative !important;
+    }
+    
+    .step-arrow::after {
+      content: '' !important;
+      position: absolute !important;
+      right: -5px !important;
+      top: -3px !important;
+      border-top: 4px solid transparent !important;
+      border-bottom: 4px solid transparent !important;
+      border-left: 6px solid #d2e6f2 !important;
+    }
+    
+    .topbar-filters-left {
+      display: flex !important;
+      align-items: center !important;
+      gap: 10px !important;
+      min-width: 0 !important;
+      margin-left: auto !important;
+    }
+    
+    .topbar-filters-center {
+      display: flex !important;
+      flex-direction: row !important; /* 水平排列 */
+      align-items: center !important; /* 垂直居中 */
+      gap: 10px !important; /* 恢复正常间距 */
+      min-width: 0 !important;
+      margin-left: 20px !important; /* 在步骤流程后添加一些间距 */
+    }
+    
+    .topbar-filters-right {
+      display: flex !important;
+      align-items: center !important;
+      gap: 10px !important;
+      min-width: 0 !important;
+      margin-left: auto !important; /* 推到最右边 */
+    }
+    
+    .topbar-filter-group {
+      display: flex !important;
+      align-items: center !important;
+      gap: 8px !important;
+      margin: 0 !important; /* 移除默认margin */
+    }
+    
+    body {
+      padding-top: 130px !important;
+      overflow-x: hidden !important; /* 强制隐藏body的横向滚动 */
+    }
+    
+    html {
+      overflow-x: hidden !important; /* 强制隐藏html的横向滚动 */
+    }
+    
+    /* PDF iframe样式优化 - 确保100%原始大小显示 */
+    .pdf-iframe {
+      border: none !important;
+      width: 100% !important;
+      height: calc(100vh - 300px) !important; /* 调整为与容器高度匹配 */
+      background: #f5f5f5 !important;
+      /* 确保PDF以100%原始大小显示，移除所有缩放 */
+      zoom: 100% !important;
+      -webkit-transform: scale(1) !important;
+      transform: scale(1) !important;
+      -moz-transform: scale(1) !important;
+      -ms-transform: scale(1) !important;
+      object-fit: none !important;
+    }
+    
+    /* 布局比例调整：PDF:表格 = 1:2 */
+    .invoice-content-container {
+      display: flex !important;
+      gap: 20px !important;
+      width: 100% !important;
+      min-height: 800px !important;
+      align-items: flex-start !important; /* 确保两个容器顶部对齐 */
+    }
+    
+    .pdf-viewer-container {
+      flex: 1 1 30% !important; /* 完整flex语法：grow shrink basis - 改为30% */
+      width: 30% !important;
+      min-width: 0 !important;
+      max-width: none !important;
+      background: #f8f9fa !important;
+      border: 1px solid #dee2e6 !important;
+      border-radius: 8px !important;
+      padding: 10px !important;
+    }
+    
+    .tables-container {
+      flex: 2 1 70% !important; /* 完整flex语法：grow shrink basis - 改为70% */
+      width: 70% !important;
+      min-width: 0 !important;
+      max-width: none !important;
+      /* 移除横向滚动，让表格自适应容器宽度 */
+      overflow-x: visible !important;
+      overflow-y: visible !important;
+      /* 精确调整以与PDF内容区域对齐 */
+      margin-top: 0px !important; /* 增加负margin来降低表格位置 */
+    }
+    
+    /* 移除表格默认的margin-top，确保与PDF对齐 */
+    .tables-container table {
+      width: 100% !important;
+      table-layout: fixed !important; /* 使用固定布局强制执行百分比宽度 */
+      word-wrap: break-word !important;
+      margin-top: 0 !important; /* 移除默认的1em margin */
+    }
+    
+    .tables-container th,
+    .tables-container td {
+      word-wrap: break-word !important;
+      word-break: break-word !important; /* 智能换行 */
+      overflow-wrap: break-word !important;
+      white-space: normal !important;
+      padding: 8px 4px !important;
+      font-size: 0.9em !important;
+      line-height: 1.3 !important;
+      vertical-align: top !important; /* 确保内容顶部对齐 */
+      overflow: hidden !important; /* 隐藏溢出内容 */
+      text-overflow: ellipsis !important; /* 长内容显示省略号 */
+    }
+    
+    /* 汇总行特殊处理 - 允许完整显示和换行 */
+    .tables-container td[colspan="9"] {
+      overflow: visible !important; /* 允许内容完全显示 */
+      text-overflow: initial !important; /* 移除省略号 */
+      white-space: normal !important; /* 允许正常换行 */
+      word-wrap: break-word !important;
+      word-break: break-word !important;
+      height: auto !important; /* 高度自适应内容 */
+      min-height: 50px !important; /* 保持最小高度 */
+    }
+    
+    /* 使用百分比合理分配9列表格宽度，确保所有列在70%容器空间内完整显示 */
+    
+    .tables-container table th:nth-child(1),
+    .tables-container table td:nth-child(1) {
+      width: 6% !important; /* 序号列 - 最小空间 */
+      white-space: nowrap !important;
+      text-align: center !important;
+    }
+    
+    .tables-container table th:nth-child(2),
+    .tables-container table td:nth-child(2) {
+      width: 14% !important; /* External Document No./Item Name - 重要列 */
+    }
+    
+    .tables-container table th:nth-child(3),
+    .tables-container table td:nth-child(3) {
+      width: 11% !important; /* Store Code/Amount(AI值) */
+    }
+    
+    .tables-container table th:nth-child(4),
+    .tables-container table td:nth-child(4) {
+      width: 11% !important; /* landlord Code/Amount(User) */
+    }
+    
+    .tables-container table th:nth-child(5),
+    .tables-container table td:nth-child(5) {
+      width: 13% !important; /* currency code/Accounting Item No.(AI) */
+    }
+    
+    .tables-container table th:nth-child(6),
+    .tables-container table td:nth-child(6) {
+      width: 14% !important; /* Invoice Total Amount/Accounting Item No.(User) - 重要列 */
+    }
+    
+    .tables-container table th:nth-child(7),
+    .tables-container table td:nth-child(7) {
+      width: 11% !important; /* Invoice Total Tax Amount/OCR Text Line */
+    }
+    
+    .tables-container table th:nth-child(8),
+    .tables-container table td:nth-child(8) {
+      width: 11% !important; /* Invoice Total Amount(Post-tax)/Confidence */
+    }
+    
+    .tables-container table th:nth-child(9),
+    .tables-container table td:nth-child(9) {
+      width: 9% !important; /* 空列/Original OCR text line - 较小空间 */
+    }
+    
+    /* Accounting表格的专门样式 */
+    .tables-container .accounting-table {
+      width: 100% !important; /* 移除最小宽度限制，让表格自适应 */
+    }
+    
+    /* 移除所有表格的最小宽度限制 */
+    
+    /* Amount(User)列的特殊样式 - 仅适用于accounting表格 */
+    .tables-container .accounting-table .user-amount-item {
+      background-color: #f8f9fa !important;
+      font-weight: 500 !important;
+    }
+    
+    .tables-container .accounting-table .user-amount-item.has-user-data {
+      background-color: #bbdefb !important;
+      color: #0d47a1 !important;
+      font-weight: 600 !important;
+    }
+    
+    /* Accounting Item(User)列的样式 - 仅适用于accounting表格 */
+    .tables-container .accounting-table .user-accounting-item {
+      background-color: #f8f9fa !important;
+      font-weight: 500 !important;
+    }
+    
+    .tables-container .accounting-table .user-accounting-item.has-user-data {
+      background-color: #bbdefb !important;
+      color: #0d47a1 !important;
+      font-weight: 600 !important;
+    }
+    
+    .tables-container .accounting-table .user-accounting-item.excluded-item {
+      background-color: #e0e0e0 !important;
+      color: #616161 !important;
+      font-weight: 500 !important;
+    }
+    
+    /* 确保表格内容不会过于拥挤 */
+    .tables-container .accounting-table th,
+    .tables-container .accounting-table td {
+      padding: 6px 4px !important;
+      font-size: 0.85em !important;
+      line-height: 1.2 !important;
+      vertical-align: top !important;
+    }
+    
+    /* 确保PDF iframe在容器内正确显示 */
+    .pdf-viewer-container .pdf-iframe {
+      width: 100% !important;
+      height: calc(100vh - 350px) !important; /* 减去padding和header高度 */
+      border-radius: 4px !important;
+      /* 强制PDF以100%原始大小显示，无任何缩放 */
+      zoom: 100% !important;
+      -webkit-transform: scale(1) !important;
+      transform: scale(1) !important;
+      -moz-transform: scale(1) !important;
+      -ms-transform: scale(1) !important;
+      object-fit: none !important;
+      /* 确保没有默认的浏览器缩放 */
+      image-rendering: -webkit-optimize-contrast !important;
+      image-rendering: crisp-edges !important;
+    }
+    
+    /* 确保PDF以100%大小显示，不缩放 - 通用选择器 */
+    iframe[src*=".pdf"],
+    embed[src*=".pdf"],
+    object[data*=".pdf"] {
+      border: none !important;
+      width: 100% !important;
+      height: calc(100vh - 300px) !important; /* 调整为与容器高度匹配 */
+      background: #f5f5f5 !important;
+      /* 移除任何可能的缩放变换 */
+      -webkit-transform: scale(1) !important;
+      transform: scale(1) !important;
+      -moz-transform: scale(1) !important;
+      -ms-transform: scale(1) !important;
+      zoom: 100% !important;
+      /* 确保PDF内容不被缩放或拟合 */
+      object-fit: none !important;
+    }
+    
+    /* 新增行相关样式 */
+    .add-row-button {
+      transition: all 0.2s ease !important;
+    }
+    
+    .add-row-button:hover {
+      background: #45a049 !important;
+      transform: scale(1.1) !important;
+      box-shadow: 0 4px 8px rgba(0,0,0,0.3) !important;
+    }
+    
+    .new-row {
+      animation: fadeIn 0.3s ease-in !important;
+    }
+    
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(-10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    
+    .new-row input, .new-row select {
+      transition: border-color 0.2s ease !important;
+    }
+    
+    .new-row input:focus, .new-row select:focus {
+      border-color: #4CAF50 !important;
+      outline: none !important;
+      box-shadow: 0 0 5px rgba(76, 175, 80, 0.3) !important;
+    }
+    
+    .save-new-row-button:hover {
+      background: #45a049 !important;
+    }
+    
+    .cancel-new-row-button:hover {
+      background: #da190b !important;
+    }
+    
+    /* PDF查看器头部样式优化 - 统一高度 */
+    .pdf-viewer-header {
+      background: #ffffff !important;
+      border-bottom: 1px solid #dee2e6 !important;
+      padding: 12px 12px !important;
+      margin: -10px -10px 10px -10px !important;
+      border-radius: 8px 8px 0 0 !important;
+      display: flex !important;
+      justify-content: space-between !important;
+      align-items: center !important;
+      height: 50px !important;
+      box-sizing: border-box !important;
+      min-height: 50px !important;
+    }
+    
+    .pdf-title {
+      font-weight: 600 !important;
+      color: #495057 !important;
+    }
+    
+    .pdf-controls {
+      display: flex !important;
+      gap: 8px !important;
+    }
+    
+    .pdf-control-btn {
+      background: #f8f9fa !important;
+      border: 1px solid #dee2e6 !important;
+      border-radius: 4px !important;
+      padding: 4px 8px !important;
+      font-size: 12px !important;
+      cursor: pointer !important;
+      transition: all 0.2s ease !important;
+    }
+    
+    .pdf-control-btn:hover {
+      background: #e9ecef !important;
+    }
+
+    /* 表格头部行样式优化 - 与PDF头部高度保持一致 */
+    .tables-container table tr:first-child td {
+      height: 50px !important;
+      min-height: 50px !important;
+      box-sizing: border-box !important;
+      vertical-align: middle !important;
+      padding: 12px !important;
+      line-height: 1.2 !important;
+    }
+
+    /* 表格头部行中的按钮样式调整 */
+    .tables-container table tr:first-child .action-button {
+      vertical-align: middle !important;
+      margin-top: 0 !important;
+      margin-bottom: 0 !important;
+    }
+    
+    /* 响应式设计：在小屏幕上垂直堆叠 */
+    @media (max-width: 1200px) {
+      .invoice-content-container {
+        flex-direction: column !important;
+      }
+      
+      .pdf-viewer-container,
+      .tables-container {
+        flex: none !important;
+        width: 100% !important;
+      }
+      
+      .pdf-viewer-container .pdf-iframe {
+        height: calc(60vh) !important; /* 移动端占屏幕高度的60% */
+      }
+    }
+    
+    /* 状态筛选按钮样式 - 与step-link一致 */
+    .status-filters-bar {
+      position: fixed !important;
+      top: 55px !important; /* 在topbar下方 */
+      left: 0 !important;
+      right: 0 !important;
+      z-index: 50 !important; /* 提高层级，确保在topbar之上 */
+      background: #f8f9fa !important;
+      border-bottom: 1px solid #dee2e6 !important;
+      padding: 10px 18px !important;
+      display: flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      height: 50px !important;
+      box-sizing: border-box !important;
+      min-height: 50px !important; /* 确保最小高度 */
+    }
+    
+    .status-filters-container {
+      display: flex !important;
+      align-items: center !important;
+      gap: 0 !important; /* 移除间距，让按钮更紧凑 */
+    }
+    
+    .status-filter-group {
+      display: flex !important;
+      align-items: center !important;
+      gap: 12px !important; /* 按钮之间的间距 */
+    }
+    
+    .status-filter-btn {
+      display: flex !important;
+      align-items: center !important;
+      gap: 8px !important;
+      padding: 4px 16px 4px 10px !important;
+      border-radius: 20px !important;
+      background: #e6f3fa !important;
+      color: #217093 !important;
+      font-weight: 500 !important;
+      font-size: 0.98em !important;
+      text-decoration: none !important;
+      transition: background 0.18s, color 0.18s, box-shadow 0.18s !important;
+      min-width: 0 !important;
+      box-shadow: none !important;
+      height: 32px !important;
+      border: none !important;
+      cursor: pointer !important;
+      outline: none !important;
+      white-space: nowrap !important;
+    }
+    
+    .status-filter-btn:hover:not(.active) {
+      background: #cbe6f5 !important;
+      color: #217093 !important;
+    }
+    
+    .status-filter-btn.active {
+      background: #217093 !important;
+      color: #fff !important;
+      font-weight: 700 !important;
+      box-shadow: 0 2px 8px rgba(33,112,147,0.10) !important;
+    }
+    
+    .status-text {
+      font-weight: inherit !important;
+    }
+    
+    .status-count {
+      display: flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      width: 20px !important;
+      height: 20px !important;
+      border-radius: 50% !important;
+      background: #bfe0f0 !important;
+      color: #217093 !important;
+      font-weight: 600 !important;
+      font-size: 0.95em !important;
+      transition: background 0.18s, color 0.18s !important;
+    }
+    
+    .status-filter-btn.active .status-count {
+      background: #fff !important;
+      color: #217093 !important;
+      border: 1.5px solid #217093 !important;
+    }
+    
+    /* 状态筛选栏响应式设计 */
+    @media (max-width: 800px) {
+      .status-filters-bar {
+        padding: 8px 12px !important;
+        height: 45px !important;
+        min-height: 45px !important;
+      }
+      
+      .status-filter-group {
+        gap: 8px !important;
+      }
+      
+      .status-filter-btn {
+        padding: 3px 12px 3px 8px !important;
+        height: 28px !important;
+        font-size: 0.9em !important;
+      }
+      
+      .status-count {
+        width: 18px !important;
+        height: 18px !important;
+        font-size: 0.85em !important;
+      }
+    }
+    
+    /* 确保状态筛选栏始终可见 */
+    .status-filters-bar {
+      visibility: visible !important;
+      opacity: 1 !important;
+      pointer-events: auto !important;
+    }
+    
+    /* 防止container覆盖状态筛选栏 */
+    .container {
+      position: relative !important;
+      z-index: 10 !important; /* 确保低于状态筛选栏 */
+      margin-top: 0 !important;
+    }
+    
+    /* 确保main容器不会覆盖固定元素 */
+    #main {
+      position: relative !important;
+      z-index: 1 !important;
+    }
+
+    /* === AI Coding/Semantic radio alignment fix (方案: inline-flex 简洁 + 稳定) === */
+    .ai-option-row label {
+      display: inline-flex !important; /* 让原生 radio 与文字垂直居中 */
+      align-items: center !important;
+      gap: 4px !important; /* 控制 radio 与文本间距 */
+      line-height: 1.2 !important; /* 避免过大的行高放大错位 */
+      cursor: pointer !important;
+    }
+    .ai-option-row input[type=radio] {
+      margin: 0 !important; /* 去除默认 margin */
+      vertical-align: middle !important; /* 保险：即使 fallback 到 inline 布局也保持居中 */
+    }
+    .ai-option-row .ai-opt-label {
+      line-height: 1.2 !important; /* 与容器一致，防止文本自身行高导致视觉偏移 */
+    }
+    /* 可选微调：如果在某些浏览器仍有轻微(1px)上偏，可取消注释下面一行。
+    .ai-option-row input[type=radio] { position: relative; top: 1px; }
+    */
+
+    /* ===== Vue Only Mode Overrides (disable legacy invoice rendering) ===== */
+    #main .invoice-block { display: none !important; }
+    body.vue-only #main { display: none !important; }
+    body.vue-only .legacy-only { display: none !important; }
+  </style>
+</head>
+<body style="padding-top: 130px !important;" class="vue-only">
+  <!-- StepsNavBar dynamic mount (replaces legacy static nav) -->
+  <div id="steps-nav-mount"></div>
+  
+  <!-- 状态筛选按钮区域 - v20250917h Logic Updated -->
+  <!-- Status filter buttons now rendered via Vue component (StatusFiltersBar) inside the Vue app container -->
+  
+  <div class="container" style="padding-top:20px;padding-bottom:20px;">
+    <!-- 仅 Vue 模式：隐藏旧 #main 区域，保留占位避免脚本异常引用 -->
+    <div id="status" class="loading">Loading...</div>
+    <div id="main" style="display:none !important;"></div>
+    <!-- Vue mount root (Vue Only Mode) -->
+  <div id="vue-proofread-app"></div>
+  </div>
+  
+  <!-- PDF.js 配置和错误处理 -->
+  <script>
+    // PDF.js 库加载检查和配置
+    document.addEventListener('DOMContentLoaded', async function() {
+      // 🔐 SSO 认证检查
+      const isAuthenticated = await requireAuthentication(window.location.href);
+      if (!isAuthenticated) {
+        return; // 页面会被重定向到登录页面
+      }
+
+      // 🎯 认证成功后的页面初始化
+      onAuthenticationReady((user) => {
+        console.log('User authenticated:', user);
+        // 显示用户信息
+        const userDisplayElement = document.getElementById('user-display');
+        if (userDisplayElement) {
+          userDisplayElement.textContent = window.ssoAuth.getUserDisplayName();
+        }
+        
+        // 🔥 Vue Only 模式：改为挂载 Vue 应用，不再调用旧的 loadInvoicesWithPagination / legacy DOM 渲染
+        if (window.mountProofreadVueApp) {
+          console.log('[VueProofread] Mounting Vue App (Vue Only Mode)');
+          window.mountProofreadVueApp();
+        } else {
+          console.error('[VueProofread] mountProofreadVueApp not found');
+        }
+      });
+
+  // 添加用户按钮点击事件（注销功能）
+      const userBtn = document.getElementById('user-btn');
+      if (userBtn) {
+        userBtn.addEventListener('click', function() {
+          if (confirm('确定要注销登录吗？')) {
+            window.ssoAuth.logout();
+          }
+        });
+      }
+
+      console.log('=== PDF.js 库加载检查 ===');
+      
+      // 检查 PDF.js 是否正确加载
+      if (typeof pdfjsLib !== 'undefined') {
+        console.log('PDF.js 库加载成功');
+        // 配置 PDF.js Worker
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.11.338/pdf.worker.min.js';
+        console.log('PDF.js Worker 配置完成');
+        
+        // 设置全局错误处理
+        window.addEventListener('unhandledrejection', function(event) {
+          console.error('PDF.js 未处理的 Promise 拒绝:', event.reason);
+          // 检查是否是 PDF 相关错误
+          if (event.reason && event.reason.toString().includes('pdf')) {
+            console.error('PDF 加载或渲染错误:', event.reason);
+            // 可以在这里添加用户友好的错误提示
+            const errorDiv = document.querySelector('.pdf-error-message');
+            if (errorDiv) {
+              errorDiv.textContent = 'PDF 加载失败，请检查网络连接或文件是否存在';
+              errorDiv.style.display = 'block';
+            }
+          }
+        });
+        
+      } else {
+        console.error('PDF.js 库加载失败');
+        console.error('请检查网络连接或 CDN 是否可访问');
+        // 添加错误提示
+        const statusDiv = document.getElementById('status');
+        if (statusDiv) {
+          statusDiv.innerHTML = '<span style="color: red;">PDF.js 库加载失败，PDF 功能将无法使用</span>';
+        }
+      }
+    });
+    
+    // 增强的错误处理函数
+    window.handlePDFError = function(error, context) {
+      console.error('PDF 错误 [' + context + ']:', error);
+      
+      let errorMessage = 'PDF 处理出错';
+      
+      // 根据错误类型提供更具体的错误信息
+      if (error.name === 'InvalidPDFException') {
+        errorMessage = 'PDF 文件格式无效或损坏';
+      } else if (error.name === 'MissingPDFException') {
+        errorMessage = 'PDF 文件未找到';
+      } else if (error.name === 'PasswordException') {
+        errorMessage = 'PDF 文件需要密码';
+      } else if (error.message && error.message.includes('CORS')) {
+        errorMessage = 'PDF 文件跨域访问被阻止';
+      } else if (error.message && error.message.includes('404')) {
+        errorMessage = 'PDF 文件不存在';
+      } else if (error.message && error.message.includes('403')) {
+        errorMessage = 'PDF 文件访问权限不足';
+      }
+      
+      return errorMessage;
+    };
+  </script>
+  
+  <!-- 拆分的 JavaScript 模块 -->
+  <!-- Legacy 脚本已物理清理，参考 remove-legacy-scripts.ps1 执行日志 -->
+  <!-- 用户输入管理器 -->
+  <script src="js/user-input-manager.js?v=20251105v1"></script>
+
+  <!-- Vue 3 (global for StepsNavBar + ESM for app) -->
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+  <script type="module" src="https://unpkg.com/vue@3/dist/vue.esm-browser.prod.js"></script>
+  <script type="module" src="vue/legacyBridge.js?v=20251105v1"></script>
+  <script type="module" src="vue/services/api-invoices.js?v=20251105v1"></script>
+  <script type="module" src="vue/services/pdf-service.js?v=20251105v1"></script>
+  <script type="module" src="vue/composables/useInvoices.js?v=20251105v1"></script>
+  <script type="module" src="vue/composables/usePdf.js?v=20251105v1"></script>
+  <script type="module" src="vue/components/PdfViewer.js?v=20251105v1"></script>
+  <script type="module" src="vue/components/InvoiceList.js?v=20251105v1"></script>
+  <script type="module" src="vue/app.js?v=20251105v1"></script>
+  <script type="module">
+  import { mountStepsNavBar } from './vue/components/StepsNavBar.js?v=20251105v1';
+    try { mountStepsNavBar('#steps-nav-mount'); } catch(e){ console.error('[StepsNavBar] mount failed', e); }
+  </script>
+  <script>
+    // 检查 Element Plus 加载状态的辅助函数
+    function checkElementPlusAvailability() {
+      const status = {
+        loaded: !!window.ElementPlus,
+        hasDropdown: !!(window.ElementPlus && window.ElementPlus.ElDropdown),
+        hasMenu: !!(window.ElementPlus && window.ElementPlus.ElDropdownMenu),
+        hasItem: !!(window.ElementPlus && window.ElementPlus.ElDropdownItem),
+        hasButton: !!(window.ElementPlus && window.ElementPlus.ElButton)
+      };
+      console.log('[ElementPlus] 可用性检查:', status);
+      return status;
+    }
+    
+    // Defer Vue mount until legacy DOM + SSO ready
+    document.addEventListener('DOMContentLoaded', function() {
+      // 检查 Element Plus 状态
+      setTimeout(() => checkElementPlusAvailability(), 1000);
+      
+      // Attempt delayed mount to ensure ssoAuth is initialized
+      const tryMount = () => {
+        if (window.mountProofreadVueApp && window.ssoAuth) {
+          // 防止旧版分页或PDF加载函数干扰（如果其他脚本仍尝试调用）
+          window.loadInvoicesWithPagination = function() { console.warn('[VueOnly] Ignored legacy loadInvoicesWithPagination call'); };
+          window.loadInvoices = function() { console.warn('[VueOnly] Ignored legacy loadInvoices call'); };
+          window.pdfManager = undefined;
+          window.pdfLoaderManager = undefined;
+          
+          // 最后一次检查 Element Plus
+          checkElementPlusAvailability();
+          window.mountProofreadVueApp();
+        } else {
+          setTimeout(tryMount, 300);
+        }
+      };
+      tryMount();
+    });
+  </script>
+
+</body>
+</html>

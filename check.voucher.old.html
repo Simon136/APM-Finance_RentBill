@@ -1,0 +1,1601 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Check Invoice - Accounting Mapping</title>
+  <link rel="stylesheet" href="topbar.css">
+  <!-- Global Vue for StepsNavBar (uses window.Vue) -->
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+  <!-- 环境配置 - 必须在SSO模块之前加载 -->
+  <script src="js/env-config.js"></script>
+  <!-- MSAL.js 库 -->
+  <script src="js/msal-browser.min.js"></script>
+  <!-- SSO 认证模块 -->
+  <script src="Single_Sign-on/sso-auth.js?v=20251020v1"></script>
+  <!-- API 配置 -->
+  <script src="js/api-config.js"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 0;
+      padding: 20px;
+      background: linear-gradient(135deg, #2c3e50 0%, #34495e 50%, #3d4956 100%);
+      min-height: 100vh;
+    }
+    .container {
+      width: 100%;
+      max-width: 100vw;
+      margin: auto;
+      background: rgba(255,255,255,0.95);
+      padding: 20px 32px; /* reduced from 40px */
+      border-radius: 15px;
+      box-shadow: 0 12px 40px rgba(0,0,0,0.3);
+      box-sizing: border-box;
+      transition: max-width 0.3s, padding 0.3s;
+    }
+    @media (max-width: 800px) {
+      .container {
+        padding: 16px 4px;
+        border-radius: 8px;
+        max-width: 100vw;
+      }
+    }
+    h1 {
+      color: #2c3e50;
+      text-align: center;
+      margin-bottom: 35px;
+      text-shadow: 0 2px 4px rgba(0,0,0,0.1);
+      font-size: 28px;
+    }
+    h2 {
+      color: #2c3e50;
+      text-align: left;
+      margin: 30px 0 15px 0;
+      font-size: 22px;
+      text-shadow: 0 1px 2px rgba(0,0,0,0.05);
+    }
+    .invoice-block {
+      margin-bottom: 2em;
+      border: 1px solid #eee;
+      padding: 1.5em;
+      border-radius: 12px;
+      background: #f8fafb;
+      box-shadow: 0 2px 8px rgba(44,62,80,0.07);
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      margin-top: 1em;
+      background: #fff;
+      border-radius: 8px;
+      overflow: hidden;
+      box-shadow: 0 2px 8px rgba(44,62,80,0.07);
+    }
+    th, td {
+      border: 1px solid #bdc3c7;
+      padding: 12px 15px;
+      text-align: left;
+      font-size: 15px;
+    }
+    th {
+      background: #34495e;
+      color: white;
+      font-weight: 600;
+    }
+    .error {
+      color: #e74c3c;
+      font-weight: 500;
+    }
+    .loading {
+      color: #888;
+    }
+    .invoice-fields-table {
+      margin-bottom: 1em;
+      background: #fafafa;
+      border-radius: 8px;
+      border: 1px solid #ccc;
+      box-shadow: 0 1px 4px rgba(44,62,80,0.04);
+    }
+    .invoice-fields-table td {
+      border: none;
+      padding: 8px 12px;
+      font-size: 15px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- StepsNavBar mount point -->
+    <div id="steps-nav-mount"></div>
+    <div id="status" class="loading">Loading...</div>
+    <button id="export-csv-btn" class="csv-btn">Export CSV</button>
+    <div id="main"></div>
+  </div>
+  <script src="js/pagination-debug.js"></script>
+  <script type="module">
+    import CheckVoucherPage from './vue/pages/CheckVoucherPage.js';
+    import VoucherExporter from './vue/components/voucher/VoucherExporter.js';
+    
+    document.addEventListener('DOMContentLoaded', async function() {
+      // 🔐 SSO 认证检查
+      const isAuthenticated = await requireAuthentication(window.location.href);
+      if (!isAuthenticated) {
+        return; // 页面会被重定向到登录页面
+      }
+
+      // 🎯 认证成功后的页面初始化
+      onAuthenticationReady((user) => {
+        console.log('User authenticated:', user);
+        // 显示用户信息
+        const userDisplayElement = document.getElementById('user-display');
+        if (userDisplayElement) {
+          userDisplayElement.textContent = window.ssoAuth.getUserDisplayName();
+        }
+        
+        // 🔥 认证完成后初始化Vue应用
+        initializeVueApp();
+      });
+
+      // 添加用户按钮点击事件（注销功能）
+      const userBtn = document.getElementById('user-btn');
+      if (userBtn) {
+        userBtn.addEventListener('click', function() {
+          if (confirm('确定要注销登录吗？')) {
+            window.ssoAuth.logout();
+          }
+        });
+      }
+
+      // URL参数处理
+      var params = new URLSearchParams(window.location.search);
+
+      // Set default values if missing
+      let changed = false;
+      if (!params.has('region_country')) {
+        params.set('region_country', 'HK');
+        changed = true;
+      }
+      if (!params.has('year_month')) {
+        params.set('year_month', '202507');
+        changed = true;
+      }
+      if (changed) {
+        window.location.search = '?' + params.toString();
+        return; // reload with defaults
+      }
+
+      // Sync filter values from URL
+      const regionSelect = document.getElementById('region_country');
+      const yearSelect = document.getElementById('year_month');
+      if (regionSelect) regionSelect.value = params.get('region_country') || '';
+      if (yearSelect) yearSelect.value = params.get('year_month') || '';
+
+      // Ensure correct hash for active voucher step so StepsNavBar highlights step 3
+      if (!window.location.hash || window.location.hash === '#/upload' || window.location.hash === '#/proof') {
+        window.location.hash = '#/voucher';
+      }
+
+      // Filter change: update URL and reload
+      function updateUrlQuery() {
+        const region = document.getElementById('region_country')?.value;
+        const year = document.getElementById('year_month')?.value;
+        const params = new URLSearchParams(window.location.search);
+        if (region) params.set('region_country', region);
+        if (year) params.set('year_month', year);
+        window.location.search = '?' + params.toString();
+        window.location.reload(); // 强制刷新页面，保证数据更新
+      }
+      
+      // Attach filter listeners
+      if (regionSelect) regionSelect.addEventListener('change', updateUrlQuery);
+      if (yearSelect) yearSelect.addEventListener('change', updateUrlQuery);
+      
+      /**
+       * 初始化Vue应用
+       */
+      function initializeVueApp() {
+        const { createApp } = Vue;
+        
+        // 挂载主页面组件
+        const mainApp = createApp(CheckVoucherPage);
+        mainApp.mount('#main');
+        
+        // 挂载导出组件
+        const exporterApp = createApp(VoucherExporter);
+        exporterApp.mount('#export-csv-btn');
+        
+        // 更新状态显示
+        const statusDiv = document.getElementById('status');
+        if (statusDiv) {
+          statusDiv.textContent = 'Initializing Vue application...';
+        }
+      }
+    });
+  </script>
+  <script type="module">
+    import { mountStepsNavBar } from './vue/components/StepsNavBar.js';
+    try { mountStepsNavBar('#steps-nav-mount'); } catch(e){ console.error('[StepsNavBar] mount failed', e); }
+      console.log('🔄 [CHECK-VOUCHER] Starting paginated fetch:', {
+        region_country, year_month, pageSize, hasLastKey: !!lastKey
+      });
+
+      let url = API_URL;
+      let queryArr = [];
+      if (region_country) queryArr.push(`region_country=${encodeURIComponent(region_country)}`);
+      if (year_month) queryArr.push(`year_month=${encodeURIComponent(year_month)}`);
+      queryArr.push(`pageSize=${pageSize}`);
+      if (lastKey) queryArr.push(`lastKey=${encodeURIComponent(lastKey)}`);
+      
+      if (queryArr.length > 0) {
+        url += '?' + queryArr.join('&');
+      }
+
+      const response = await window.ssoAuth.apiCall(url, {
+        method: "GET",
+        mode: "cors"
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error ${response.status}`);
+      }
+
+      const data = await response.json();
+
+
+      return {
+        items: data.items || [],
+        lastKey: data.lastKey,
+        hasMore: !!data.lastKey
+      };
+    }
+
+    // 后台加载剩余数据
+    async function loadRemainingDataCheck(region_country, year_month) {
+
+      const statusDiv = document.getElementById('status');
+      const mainDiv = document.getElementById('main');
+      
+      if (checkVoucherPageState.isLoadingMore || checkVoucherPageState.allDataLoaded) {
+        return;
+      }
+
+      checkVoucherPageState.isLoadingMore = true;
+      let batchCount = 0;
+
+      try {
+        while (checkVoucherPageState.currentLastKey && !checkVoucherPageState.allDataLoaded) {
+          batchCount++;
+
+          
+          const nextPage = await fetchInvoicesPaginatedCheck(region_country, year_month, 20, checkVoucherPageState.currentLastKey);
+          
+          checkVoucherPageState.currentLastKey = nextPage.lastKey;
+          checkVoucherPageState.allDataLoaded = !nextPage.hasMore;
+
+          if (nextPage.items.length > 0) {
+            // 追加数据并重新渲染
+            const currentItems = checkVoucherPageState.currentData;
+            checkVoucherPageState.currentData = currentItems.concat(nextPage.items);
+            
+            // 重新渲染
+            renderCheckVoucherData(checkVoucherPageState.currentData);
+            
+            const totalCount = checkVoucherPageState.currentData.length;
+            const displayedCount = checkVoucherPageState.filteredCount;
+            const deletedCount = totalCount - displayedCount;
+            
+            statusDiv.textContent = checkVoucherPageState.allDataLoaded 
+              ? `Loaded ${totalCount} invoices, showing ${displayedCount} (${deletedCount} deleted excluded)` 
+              : `Loaded ${totalCount} invoices, showing ${displayedCount} (${deletedCount} deleted excluded, loading more...)`;
+          }
+
+          // 防止无限循环
+          if (batchCount >= 50) {
+            break;
+          }
+
+          // 短暂延迟避免过于频繁的请求
+          await new Promise(resolve => setTimeout(resolve, 100));
+        }
+      } catch (error) {
+        console.error('🔄 [CHECK-VOUCHER] Background loading error:', error);
+        statusDiv.innerHTML += '<br><span style="color:#ff6b6b;">Background loading encountered an error</span>';
+      } finally {
+        checkVoucherPageState.isLoadingMore = false;
+      }
+    }
+
+    // 渲染数据函数
+    function renderCheckVoucherData(invoices) {
+      const mainDiv = document.getElementById('main');
+      // 过滤掉 Deleted 状态的发票
+      const filteredInvoices = invoices.filter(inv => inv.status !== 'Deleted');
+      mainDiv.innerHTML = filteredInvoices.map(generateInvoiceHTML).join('');
+      
+      // 更新全局状态中的过滤后数据
+      checkVoucherPageState.filteredCount = filteredInvoices.length;
+    }
+
+    // 生成单个发票HTML的函数
+    function generateInvoiceHTML(inv) {
+      // 新增：优先渲染 llm_customtext_by_user.content
+      let customArr = [];
+      if (inv.llm_customtext_by_user) {
+        try {
+          let customObj = typeof inv.llm_customtext_by_user === 'string'
+            ? JSON.parse(inv.llm_customtext_by_user)
+            : inv.llm_customtext_by_user;
+          if (customObj && Array.isArray(customObj.content) && customObj.content.length > 0) {
+            customArr = customObj.content;
+          }
+        } catch (err) {
+          console.error('❌ llm_customtext_by_user 解析失败:', err);
+        }
+      }
+      if (customArr.length > 0) {
+        return renderCustomVoucherTable(customArr, inv);
+      }
+    // 新增：自定义表格渲染函数
+    function renderCustomVoucherTable(rowArr, inv) {
+      // 查找 vendor 行的金额
+      let vendorAmount = '';
+      if (Array.isArray(rowArr)) {
+        const vendorRow = rowArr.find(row => row.llm_response_by_user?.['Row_Type'] === 'vendor');
+        if (vendorRow && vendorRow.llm_response_by_user?.['Amount']) {
+          vendorAmount = vendorRow.llm_response_by_user['Amount'];
+        }
+      }
+      // 完全复用 renderAccountingMappingTable 的表格渲染逻辑
+      // 解析 customObj，整列字段只读取一次
+      const customObj = typeof inv.llm_customtext_by_user === 'string'
+        ? JSON.parse(inv.llm_customtext_by_user)
+        : inv.llm_customtext_by_user || {};
+      
+      // 优先从 document_number 字段读取 Document No.
+      let docNo = '';
+      try {
+        if (inv.llm_storecode_response_by_user) {
+          const storeObj = typeof inv.llm_storecode_response_by_user === 'string'
+            ? JSON.parse(inv.llm_storecode_response_by_user)
+            : inv.llm_storecode_response_by_user;
+          
+          if (storeObj.document_number) {
+            docNo = storeObj.document_number;
+          }
+        }
+      } catch (e) {
+        console.warn('[CheckVoucher-Custom] 解析 document_number 失败:', e);
+      }
+      
+      // 如果没有 document_number，按现有优先级获取
+      if (!docNo) {
+        docNo = customObj.Document_No || '';
+      }
+      const storeCode = customObj.Store_Code || '';
+      const externalDocNo = customObj.External_Document_No || '';
+      const yearMonth = inv.year_month || '';
+      // Currency Code 保持原逻辑
+      let currencyCode = '';
+      try {
+        if (inv.llm_storecode_response_by_user) {
+          let obj = typeof inv.llm_storecode_response_by_user === 'string'
+            ? JSON.parse(inv.llm_storecode_response_by_user)
+            : inv.llm_storecode_response_by_user;
+          currencyCode = obj.InvoiceCurrencyCode?.value_by_user || obj.InvoiceCurrencyCode?.value || '';
+        }
+      } catch (e) {}
+      // summaryRow 兼容，与原表格一致
+      const summaryRowHtml = `<tr>
+        <td colspan="18" style="background:#f9f9f9; color:#2c3e50; font-size:15px; font-weight:500;">
+          voucher_filename(${escapeHtml(inv.voucher_filename || '')}),
+          uploaded(${escapeHtml((inv.uploaded_at || '').slice(0,16))}),
+          processed(${escapeHtml((inv.processed_at || '').slice(0,16))}),
+          ${escapeHtml(inv.status || '')},
+          [${escapeHtml(inv.file_key_s3 || '')}]
+        </td>
+      </tr>`;
+      // 税行兼容
+      let invoiceTotalTaxAmount = '';
+      if (inv.llm_storecode_response_by_user) {
+        try {
+          let obj = typeof inv.llm_storecode_response_by_user === 'string'
+            ? JSON.parse(inv.llm_storecode_response_by_user)
+            : inv.llm_storecode_response_by_user;
+          invoiceTotalTaxAmount = obj.InvoiceTotalTaxAmount?.value_by_user || obj.InvoiceTotalTaxAmount?.value || '';
+        } catch (e) {}
+      }
+      // Vendor行兼容 - 增加完整的回退逻辑
+      let sourceNo = customObj.Source_No || '';
+      
+      // 如果从 customObj 没有获取到 sourceNo，尝试从 llm_storecode_response_by_user 获取
+      if (!sourceNo && inv.llm_storecode_response_by_user) {
+        try {
+          let storeObj = typeof inv.llm_storecode_response_by_user === 'string'
+            ? JSON.parse(inv.llm_storecode_response_by_user)
+            : inv.llm_storecode_response_by_user;
+          
+          // 尝试多种字段名变体
+          const possibleValues = {
+            '"Source No."?.value_by_user': storeObj["Source No."]?.value_by_user,
+            '"Source No."?.value': storeObj["Source No."]?.value,
+            'SourceNo?.value_by_user': storeObj.SourceNo?.value_by_user,
+            'SourceNo?.value': storeObj.SourceNo?.value,
+            'Source_No?.value_by_user': storeObj.Source_No?.value_by_user,
+            'Source_No?.value': storeObj.Source_No?.value
+          };
+          
+          sourceNo = storeObj["Source No."]?.value_by_user || storeObj["Source No."]?.value ||
+                    storeObj.SourceNo?.value_by_user || storeObj.SourceNo?.value || 
+                    storeObj.Source_No?.value_by_user || storeObj.Source_No?.value || '';
+          
+        } catch (e) {
+          console.warn('[renderCustomVoucherTable] 解析 llm_storecode_response_by_user 失败:', e);
+        }
+      }
+      
+      
+      // 组装 mappingArrByUser
+      let mappingArrByUser = Array.isArray(rowArr) ? rowArr : [];
+      // 只渲染非vendor行
+      let mappingArr = mappingArrByUser
+        .map((row, idx) => {
+          const isVendor = row.llm_response_by_user?.['Row_Type'] === 'vendor';
+          const isTax = row.llm_response_by_user?.['Row_Type'] === 'Tax';
+          if (isVendor) return null; // 跳过vendor行
+          // Account No. 只显示数字部分
+          let accountNoRaw = row.llm_response_by_user?.['accounting.Accounting_Item_No.(User)'] || row.llm_response_by_user?.['Account_No'] || '';
+          let accountNo = '';
+          if (typeof accountNoRaw === 'string') {
+            const match = accountNoRaw.match(/(\d{4,})/);
+            accountNo = match ? match[1] : accountNoRaw;
+          } else {
+            accountNo = accountNoRaw;
+          }
+          // Description
+          let description = row.llm_response_by_user?.['Description'] || row.llm_response_by_user?.['Original OCR text line'] || '';
+          // Description2
+          let description2 = row.llm_response_by_user?.['Description2'] || '';
+          // Amount
+          let amount = row.llm_response_by_user?.['Amount'] || row.llm_response_by_user?.['InvoiceItemAmount(User)'] || row.llm_response_by_user?.['InvoiceItemAmount'] || '';
+          
+          // 🆕 从v2数据中获取InvoiceItemName
+          let v2ItemName = '';
+          try {
+            if (inv && inv.llm_itemlist_accounting_mapping_response_v2) {
+              let v2Data = inv.llm_itemlist_accounting_mapping_response_v2;
+              if (typeof v2Data === 'string') {
+                v2Data = JSON.parse(v2Data);
+              }
+              
+              if (Array.isArray(v2Data) && idx < v2Data.length) {
+                const v2Item = v2Data[idx];
+                v2ItemName = v2Item?.['InvoiceItemName'] || '';
+              }
+            }
+          } catch (e) {
+            console.warn('[renderCustomVoucherTable] 获取v2 InvoiceItemName失败:', e);
+          }
+          
+          return {
+            input: {
+              'Original OCR text line': description,
+              'InvoiceItemAmount': amount,
+              'InvoiceCurrencyCode': currencyCode,
+              'InvoiceItemName': v2ItemName,
+              'InvoiceItemIndex': idx + 1
+            },
+            llm_response: {
+              'accounting.Accounting_Item_No.': accountNo,
+              'Original OCR text line': description,
+              'InvoiceNumber': '',
+              'accounting.Accounting_Item_Name': isTax ? 'Tax' : 'Include',
+              'accounting.keyword-list.match.analysis': 'Completely-match',
+              'accounting.semantic_definition.match.analysis': 'Completely-match'
+            },
+            llm_response_by_user: {
+              'accounting.Accounting_Item_No.(User)': accountNo,
+              'Description': description,
+              'Description2': description2,
+              'Amount': amount,
+              ...row.llm_response_by_user
+            }
+          };
+        })
+        .filter(row => row !== null);
+      // 获取 voucher type
+      const voucherType = getVoucherType(inv);
+      
+      // 调用 renderAccountingMappingTable
+      return `<div class="invoice-block">${renderAccountingMappingTable(
+        mappingArr,
+        summaryRowHtml,
+        yearMonth,
+        docNo,
+        storeCode,
+        currencyCode,
+        vendorAmount, // invoiceTotalAmount，Vendor行底部金额
+        sourceNo,
+        externalDocNo,
+        mappingArrByUser,
+        invoiceTotalTaxAmount,
+        voucherType,
+        inv // 🆕 传入 invoice 对象
+      )}</div>`;
+    }
+      let mappingArr = [];
+      let parseError = '';
+      
+      // Don't parse llm_itemlist_accounting_mapping_response_by_user as array anymore
+      // Instead, rely completely on mappingArrByUser content from the new structure
+      mappingArr = []; // Always start with empty array
+      
+      // Parse llm_itemlist_accounting_mapping_response_by_user for the new structure
+      let mappingArrByUser = [];
+      
+      if (inv.llm_itemlist_accounting_mapping_response_by_user) {
+        
+        try {
+          let userContent;
+          if (typeof inv.llm_itemlist_accounting_mapping_response_by_user === 'string') {
+            userContent = JSON.parse(inv.llm_itemlist_accounting_mapping_response_by_user);
+          } else {
+            userContent = inv.llm_itemlist_accounting_mapping_response_by_user;
+          }
+          
+          if (userContent && userContent.mappingArrByUser && Array.isArray(userContent.mappingArrByUser)) {
+            mappingArrByUser = userContent.mappingArrByUser;
+          } else {
+            console.log('👤 No valid mappingArrByUser found in user content');
+          }
+        } catch (error) {
+          console.error('👤 Error parsing user field:', error);
+        }
+      }
+      
+      // If we have user mappings, use those; otherwise try to parse the old fields
+      if (mappingArrByUser.length > 0) {
+        mappingArr = mappingArrByUser;
+      } else {
+        // Fallback to old parsing logic
+        try {
+          const responseByUser = JSON.parse(inv.llm_itemlist_accounting_mapping_response_by_user || '{}');
+          
+          // Extract content array from the new structure
+          if (responseByUser && responseByUser.content && Array.isArray(responseByUser.content)) {
+            mappingArrByUser = responseByUser.content;
+            
+            // Convert mappingArrByUser format to expected mappingArr format for table generation
+            mappingArr = mappingArrByUser.map((userItem, index) => {
+              const contentItem = userItem || {};
+              const llmResponseByUser = contentItem.llm_response_by_user || {};
+              
+              return {
+                input: {
+                  'Original OCR text line': llmResponseByUser['Original OCR text line'] || '',
+                  'InvoiceItemAmount': llmResponseByUser.InvoiceItemAmount || '',
+                  'InvoiceCurrencyCode': llmResponseByUser.InvoiceCurrencyCode || '',
+                  'InvoiceItemName': llmResponseByUser.InvoiceItemName || '',
+                  'InvoiceItemIndex': index + 1
+                },
+                llm_response: {
+                  'accounting.Accounting_Item_No.': llmResponseByUser['accounting.Accounting_Item_No.(User)'] || llmResponseByUser['accounting.Accounting_Item_No.'] || '',
+                  'Original OCR text line': llmResponseByUser['Original OCR text line'] || '',
+                  'InvoiceNumber': llmResponseByUser.InvoiceNumber || '',
+                  'accounting.Accounting_Item_Name': llmResponseByUser['accounting.Accounting_Item_No.(User)'] === '[600000]-[Exclude]' ? 'Exclude' : 'Include',
+                  'accounting.keyword-list.match.analysis': 'Completely-match',
+                  'accounting.semantic_definition.match.analysis': 'Completely-match'
+                },
+                llm_response_by_user: {
+                  'accounting.Accounting_Item_No.': llmResponseByUser['accounting.Accounting_Item_No.'] || '',
+                  'accounting.Accounting_Item_No.(User)': llmResponseByUser['accounting.Accounting_Item_No.(User)'] || '',
+                  'InvoiceItemAmount': llmResponseByUser.InvoiceItemAmount || '',
+                  'InvoiceItemAmount(User)': llmResponseByUser['InvoiceItemAmount(User)'] || '',
+                  'InvoiceItemIndex': llmResponseByUser.InvoiceItemIndex || (index + 1).toString(),
+                  'Original OCR text line': llmResponseByUser['Original OCR text line'] || ''
+                }
+              };
+            });
+          } else {
+            console.log('❌ Content array not found in llm_itemlist_accounting_mapping_response_by_user');
+            console.log('Available fields:', Object.keys(responseByUser));
+          }
+        } catch (e) {
+          parseError = '<span class="error">Failed to parse llm_itemlist_accounting_mapping_response_by_user</span>';
+        }
+      }
+      
+      // Extract various fields from the invoice
+      const storeCode = (() => {
+        try {
+          if (!inv.llm_storecode_response_by_user) {
+            console.log('llm_storecode_response_by_user field is missing. Available fields:', Object.keys(inv));
+            return '';
+          }
+          
+          let obj = inv.llm_storecode_response_by_user;
+          if (typeof obj === 'string') {
+            obj = JSON.parse(obj);
+          }
+          
+          if (!obj.hasOwnProperty("Store Code")) {
+            return '';
+          }
+          
+          const result = obj["Store Code"].value_by_user || obj["Store Code"].value || '';
+          return result;
+        } catch (e) {
+          try {
+            const obj = dynamoDBToNormalJson(inv.llm_storecode_response);
+            return obj && obj["Store Code"] ? obj["Store Code"].value : '';
+          } catch (e2) {
+            return '';
+          }
+        }
+      })();
+
+      const currencyCode = (() => {
+        try {
+          if (!inv.llm_storecode_response_by_user) {
+            return '';
+          }
+          
+          let obj = inv.llm_storecode_response_by_user;
+          if (typeof obj === 'string') {
+            obj = JSON.parse(obj);
+          }
+          
+          if (!obj.hasOwnProperty("InvoiceCurrencyCode")) {
+            return '';
+          }
+          
+          const result = obj["InvoiceCurrencyCode"].value_by_user || obj["InvoiceCurrencyCode"].value || '';
+          return result;
+        } catch (e) {
+          return '';
+        }
+      })();
+
+      const invoiceTotalAmount = (() => {
+        try {
+          if (!inv.llm_storecode_response_by_user) {
+            return '';
+          }
+          
+          let obj = inv.llm_storecode_response_by_user;
+          if (typeof obj === 'string') {
+            obj = JSON.parse(obj);
+          }
+          
+          let result = '';
+          if (obj.hasOwnProperty("InvoiceTotalAmount")) {
+            result = obj["InvoiceTotalAmount"].value_by_user || obj["InvoiceTotalAmount"].value || '';
+          }
+          
+          if (!result && obj.hasOwnProperty("InvoiceTotalAmount(Post-tax)")) {
+            result = obj["InvoiceTotalAmount(Post-tax)"].value_by_user || obj["InvoiceTotalAmount(Post-tax)"].value || '';
+          }
+          
+          if (!result) {
+            return '';
+          }
+          
+          return result;
+        } catch (e) {
+          console.log('❌ Error parsing llm_storecode_response_by_user for InvoiceTotalAmount:', e.message);
+          return '';
+        }
+      })();
+
+      const sourceNo = (() => {
+        try {
+          if (!inv.llm_storecode_response_by_user) {
+            return '';
+          }
+          
+          let obj = inv.llm_storecode_response_by_user;
+          if (typeof obj === 'string') {
+            obj = JSON.parse(obj);
+          }
+          
+          if (!obj.hasOwnProperty("Source No.")) {
+            return '';
+          }
+          
+          const result = obj["Source No."].value_by_user || obj["Source No."].value || '';
+          return result;
+        } catch (e) {
+          console.log('❌ Error parsing llm_storecode_response_by_user for Source No.:', e.message);
+          try {
+            const obj = dynamoDBToNormalJson(inv.llm_storecode_response);
+            return obj && obj["Source No."] ? obj["Source No."].value : '';
+          } catch (e2) {
+            return '';
+          }
+        }
+      })();
+
+      const externalDocumentNo = (() => {
+        try {
+          if (!inv.llm_storecode_response_by_user) {
+            return '';
+          }
+          
+          let obj = inv.llm_storecode_response_by_user;
+          if (typeof obj === 'string') {
+            obj = JSON.parse(obj);
+          }
+          
+          if (!obj.hasOwnProperty("External Document No.")) {
+            return '';
+          }
+          
+          const result = obj["External Document No."].value_by_user || obj["External Document No."].value || '';
+          return result;
+        } catch (e) {
+          console.log('❌ Error parsing llm_storecode_response_by_user for External Document No.:', e.message);
+          return '';
+        }
+      })();
+
+      const invoiceTotalTaxAmount = (() => {
+        try {
+          if (!inv.llm_storecode_response_by_user) {
+            return '';
+          }
+          
+          let obj = inv.llm_storecode_response_by_user;
+          if (typeof obj === 'string') {
+            obj = JSON.parse(obj);
+          }
+          
+          if (!obj.hasOwnProperty("InvoiceTotalTaxAmount")) {
+            return '';
+          }
+          
+          const result = obj["InvoiceTotalTaxAmount"].value_by_user || obj["InvoiceTotalTaxAmount"].value || '';
+          return result;
+        } catch (e) {
+          console.log('❌ Error parsing llm_storecode_response_by_user for InvoiceTotalTaxAmount:', e.message);
+          return '';
+        }
+      })();
+
+      const summaryRowHtml = `<tr>
+        <td colspan="18" style="background:#f9f9f9; color:#2c3e50; font-size:15px; font-weight:500;">
+          voucher_filename(${escapeHtml(inv.voucher_filename || '')}),
+          uploaded(${escapeHtml((inv.uploaded_at || '').slice(0,16))}),
+          processed(${escapeHtml((inv.processed_at || '').slice(0,16))}),
+          ${escapeHtml(inv.status || '')},
+          [${escapeHtml(inv.file_key_s3 || '')}]
+        </td>
+      </tr>`;
+      
+      // 获取 voucher type
+      const voucherType = getVoucherType(inv);
+      
+      // 获取 Document No. with 优先级（内部辅助函数）
+      function getDocumentNoWithPriority(inv) {
+        // 优先从 document_number 字段读取
+        try {
+          if (inv.llm_storecode_response_by_user) {
+            const storeObj = typeof inv.llm_storecode_response_by_user === 'string'
+              ? JSON.parse(inv.llm_storecode_response_by_user)
+              : inv.llm_storecode_response_by_user;
+            
+            if (storeObj.document_number) {
+              return storeObj.document_number;
+            }
+          }
+        } catch (e) {
+          console.warn('[CheckVoucher-Main] 解析 document_number 失败:', e);
+        }
+        
+        // 回退到现有逻辑
+        const fallbackDocNo = inv.voucher_filename || '';
+        return fallbackDocNo;
+      }
+
+      const documentNoWithPriority = getDocumentNoWithPriority(inv);
+      
+      return `
+        <div class="invoice-block">
+          ${parseError}
+          ${renderAccountingMappingTable(
+            mappingArr,
+            summaryRowHtml,
+            inv.year_month,
+            documentNoWithPriority,
+            storeCode,
+            currencyCode,
+            invoiceTotalAmount,
+            sourceNo,
+            externalDocumentNo,
+            mappingArrByUser,
+            invoiceTotalTaxAmount,
+            voucherType,
+            inv // 🆕 传入 invoice 对象
+          )}
+        </div>
+      `;
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>]/g, function(s) {
+        switch (s) {
+          case '&': return '&';
+          case '<': return '<';
+          case '>': return '>';
+          default: return s;
+        }
+      });
+    }
+
+    function getVoucherType(inv) {
+      try {
+        if (!inv.llm_storecode_response_by_user) {
+          return 'Z2';
+        }
+        
+        let obj = inv.llm_storecode_response_by_user;
+        if (typeof obj === 'string') {
+          obj = JSON.parse(obj);
+        }
+        
+        const voucherType = obj.voucher_type || 'Z2';
+        return voucherType;
+      } catch (error) {
+        console.error('getVoucherType: Error parsing llm_storecode_response_by_user for voucher_type:', error, 'defaulting to Z2');
+        return 'Z2';
+      }
+    }
+    function formatPostingDate(ym) {
+      if (!ym || typeof ym !== 'string' || ym.length !== 6) return '';
+      const year = ym.slice(0, 4);
+      const month = ym.slice(4, 6);
+      return `${month}/01/${year}`;
+    }
+    function renderAccountingMappingTable(mappingArr, summaryRowHtml, yearMonth, documentNo, llmStoreCodeResponse, currencyCode, invoiceTotalAmount, sourceNo, externalDocumentNo, mappingArrByUser, invoiceTotalTaxAmount, voucherType, invoice) {
+      // 解析 customObj，供 Vendor 行等字段使用
+      let customObj = {};
+      if (mappingArrByUser && mappingArrByUser.length > 0 && mappingArrByUser[0].llm_response_by_user) {
+        // 尝试从 inv 参数获取 customObj（通过闭包或全局变量传递），否则只用 sourceNo
+        // 这里无法直接获取 inv，优先用 sourceNo 和 invoiceTotalAmount
+        customObj.Source_No = sourceNo;
+        customObj.InvoiceTotalAmount = invoiceTotalAmount;
+      }
+      
+      const storeCodeResponse = llmStoreCodeResponse;
+      const externalDocumentNoResponse = externalDocumentNo || '';
+      
+      // Helper function to extract the first value within brackets
+      function extractFirstBracketValue(str) {
+        if (!str || typeof str !== 'string') return str;
+        const match = str.match(/\[([^\]]+)\]/);
+        return match ? match[1] : str;
+      }
+      
+      if (!Array.isArray(mappingArr) || mappingArr.length === 0) {
+        // Always include headers row in thead even when mappingArr is empty
+        return `
+          <table>
+            <thead>
+              ${summaryRowHtml ? summaryRowHtml : ''}
+              <tr>
+                <th style="background:#34495e; color:white;">Posting Date</th>
+                <th style="background:#34495e; color:white;">Document Type</th>
+                <th style="background:#34495e; color:white;">Voucher Type</th>
+                <th style="background:#34495e; color:white;">Document No.</th>
+                <th style="display:none">Item Index</th>
+                <th style="background:#34495e; color:white;">Account Type</th>
+                <th style="background:#34495e; color:white;">Account No.</th>
+                <th style="background:#34495e; color:white;">Description</th>
+                <th style="background:#34495e; color:white;">Description2</th>
+                <th style="background:#34495e; color:white;">Amount</th>
+                <th style="background:#34495e; color:white;">Currency Code</th>
+                <th style="display:none">Source File Name</th>
+                <th style="display:none">Item Name</th>
+                <th style="background:#34495e; color:white;">Store Code</th>
+                <th style="background:#34495e; color:white;">External Document No.</th>
+                <th style="background:#F0F0F0; color:#333;">Original OCR text line</th>
+                <th style="background:#F0F0F0; color:#333;">InvoiceItemName</th>
+                <th style="background:#F0F0F0; color:#333;">InvoiceItemDescription</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td colspan="18" style="text-align:center; padding:20px; color:#7f8c8d;">No data available</td></tr>
+            </tbody>
+          </table>
+        `;
+      }
+      let rows = mappingArr.map((item, index) => {
+        const input = item.input || {};
+        const resp = item.llm_response || {};
+        const user = item.llm_response_by_user || {};
+        const isVendor = user['Row_Type'] === 'vendor';
+        let accountNoRaw = '';
+        let amountValue = '';
+        let descriptionByUser = '';
+        if (isVendor) {
+          accountNoRaw = customObj.Source_No || '';
+          amountValue = customObj.InvoiceTotalAmount ? Number(customObj.InvoiceTotalAmount) * -1 : '';
+          descriptionByUser = `Invoice ${yearMonth} Landlord Invoice`;
+        } else {
+          accountNoRaw = user['accounting.Accounting_Item_No.(User)'] || user['Account_No'] || '';
+          amountValue = user['Amount'] || user['InvoiceItemAmount(User)'] || user['InvoiceItemAmount'] || input.InvoiceItemAmount || input['InvoiceItemAmount(Pre-tax)'] || '';
+          // Priority 1: user['Description'] 
+          descriptionByUser = user['Description'] || '';
+          
+          if (!descriptionByUser && Array.isArray(mappingArrByUser) && mappingArrByUser.length > 0) {
+            
+            try {
+              // Try to match by InvoiceItemIndex first
+              let fallbackItem = null;
+              if (user['InvoiceItemIndex'] !== undefined && user['InvoiceItemIndex'] !== null) {
+                fallbackItem = mappingArrByUser.find(item => 
+                  item.llm_response_by_user && item.llm_response_by_user['InvoiceItemIndex'] === user['InvoiceItemIndex']
+                );
+              }
+              
+              // If no match by InvoiceItemIndex, try array position as fallback
+              if (!fallbackItem && index < mappingArrByUser.length) {
+                fallbackItem = mappingArrByUser[index];
+              }
+              
+              // Extract Description(User) if found
+              if (fallbackItem && fallbackItem.llm_response_by_user && fallbackItem.llm_response_by_user['Description(User)']) {
+                descriptionByUser = fallbackItem.llm_response_by_user['Description(User)'];
+              }
+            } catch (error) {
+              console.warn('⚠️ [Description Priority 2] Error accessing mappingArrByUser:', error);
+            }
+          }
+          
+          // Priority 3: user['Original OCR text line']
+          if (!descriptionByUser) {
+            let priority3Value = user['Original OCR text line'] || '';
+            descriptionByUser = priority3Value;
+          }
+          
+          // Priority 4: input['Original OCR text line']
+          if (!descriptionByUser) {
+            let priority4Value = input['Original OCR text line'] || '';
+            descriptionByUser = priority4Value;
+          }
+        }
+        // Account No. 只显示数字部分
+        let accountNoValue = '';
+        if (typeof accountNoRaw === 'string') {
+          const match = accountNoRaw.match(/(\d{4,})/);
+          accountNoValue = match ? match[1] : accountNoRaw;
+        } else {
+          accountNoValue = accountNoRaw;
+        }
+        // Check if Account No. is 600000, if so skip this row
+        if (accountNoValue === '600000') {
+          return '';
+        }
+        // Description2
+        let description2 = user['Description2'] || '';
+        const isExclude = resp["accounting.Accounting_Item_Name"] === 'Exclude';
+        const keywordMatch = resp["accounting.keyword-list.match.analysis"] || '';
+        let trStyle = '';
+        const semanticMatch = resp["accounting.semantic_definition.match.analysis"] || '';
+        if (
+          resp["accounting.Accounting_Item_Name"] === 'Exclude' &&
+          keywordMatch.includes('Completely-match')
+        ) {
+          trStyle = 'style="background:#bfc3c7; color:#2c3e50;"';
+        } else if (
+          resp["accounting.Accounting_Item_Name"] !== 'Exclude' &&
+          keywordMatch.includes('Completely-match')
+        ) {
+          trStyle = 'style="background:#e6f3ff; font-weight:bold;"';
+        } else if (
+          resp["accounting.Accounting_Item_Name"] !== 'Exclude' &&
+          !keywordMatch.includes('Completely-match') &&
+          semanticMatch.includes('Completely-match')
+        ) {
+          trStyle = 'style="background:#f0f7ff;"';
+        }
+        if (!trStyle) {
+          trStyle = 'style="background:#fff4d6;"';
+        }
+        // 🆕 获取v2数据的三个字段
+        let v2OriginalOcr = '';
+        let v2ItemName = '';
+        let v2ItemDesc = '';
+        
+        // 从 llm_itemlist_accounting_mapping_response_v2 中获取v2字段
+        try {
+          if (invoice && invoice.llm_itemlist_accounting_mapping_response_v2) {
+            let v2Data = invoice.llm_itemlist_accounting_mapping_response_v2;
+            
+            // 如果是字符串，先解析为对象
+            if (typeof v2Data === 'string') {
+              v2Data = JSON.parse(v2Data);
+            }
+            
+            // 确保v2Data是数组
+            if (Array.isArray(v2Data)) {
+              // 尝试通过InvoiceItemIndex匹配
+              const invoiceItemIndex = user['InvoiceItemIndex'] || input.InvoiceItemIndex;
+              let v2Item = null;
+              
+              if (invoiceItemIndex) {
+                // 先尝试通过 InvoiceItemIndex 精确匹配
+                v2Item = v2Data.find(item => item.InvoiceItemIndex === invoiceItemIndex);
+              }
+              
+              // 如果没有匹配，使用数组索引作为回退
+              if (!v2Item && index < v2Data.length) {
+                v2Item = v2Data[index];
+              }
+              
+              if (v2Item) {
+                v2OriginalOcr = v2Item['Original OCR text line'] || '';
+                v2ItemName = v2Item['InvoiceItemName'] || '';
+                v2ItemDesc = v2Item['InvoiceItemDescription'] || '';
+              }
+            }
+          }
+        } catch (e) {
+          console.warn('[V2数据] 获取v2数据时出错:', e);
+        }
+        
+        // VAT Store Code 逻辑：检测当前行是否为VAT item
+        let isVATItem = false;
+        
+        try {
+          if (mappingArrByUser && Array.isArray(mappingArrByUser) && index < mappingArrByUser.length) {
+            const byUserItem = mappingArrByUser[index];
+            const llmResponseByUser = byUserItem ? byUserItem.llm_response_by_user : null;
+            
+            if (llmResponseByUser && llmResponseByUser.VAT_item === "true") {
+              isVATItem = true;
+            }
+          }
+        } catch (e) {
+          console.warn('[CheckVoucher VAT检测] VAT_item字段解析失败:', e);
+        }
+
+        // 根据VAT状态选择Store Code
+        let finalStoreCode = storeCodeResponse; // 默认使用基本Store Code
+        if (isVATItem) {
+          // VAT item使用 vendor_Shopcode
+          try {
+            if (invoice && invoice.llm_storecode_response_by_user) {
+              const storeObj = typeof invoice.llm_storecode_response_by_user === 'string'
+                ? JSON.parse(invoice.llm_storecode_response_by_user)
+                : invoice.llm_storecode_response_by_user;
+              
+              if (storeObj && storeObj.vendor_Shopcode !== undefined && storeObj.vendor_Shopcode !== null) {
+                finalStoreCode = storeObj.vendor_Shopcode;
+              }
+            }
+          } catch (e) {
+            console.warn('[CheckVoucher VAT Store Code] 解析vendor_Shopcode失败:', e);
+          }
+        }
+        
+        return `
+          <tr ${trStyle}>
+            <td>${escapeHtml(formatPostingDate(yearMonth) || '')}</td>
+            <td>INVOICE</td>
+            <td>${escapeHtml(voucherType || 'Z2')}</td>
+            <td>${escapeHtml(documentNo || '')}</td>
+            <td style="display:none">${escapeHtml(input.InvoiceItemIndex || '')}</td>
+            <td>G/L Account</td>
+            <td>${escapeHtml(accountNoValue)}</td>
+            <td>${escapeHtml(descriptionByUser || '')}</td>
+            <td>${escapeHtml(description2 || '')}</td>
+            <td>${escapeHtml(amountValue || '')}</td>
+            <td>${escapeHtml(currencyCode || '')}</td>
+            <td style="display:none">${escapeHtml(resp["source file name"] || '')}</td>
+            <td style="display:none">${escapeHtml(input.InvoiceItemName || '')}</td>
+            <td>${escapeHtml(finalStoreCode || '')}</td>
+            <td>${escapeHtml(externalDocumentNoResponse || '')}</td>
+            <td style="background:#F0F0F0;">${escapeHtml(v2OriginalOcr)}</td>
+            <td style="background:#F0F0F0;">${escapeHtml(v2ItemName)}</td>
+            <td style="background:#F0F0F0;">${escapeHtml(v2ItemDesc)}</td>
+          </tr>
+        `;
+      }).filter(row => row !== '').join(''); // Filter out empty rows
+
+      // Insert InvoiceTotalTax row if present and not null
+      let taxRow = '';
+      // 使用传入的 invoiceTotalTaxAmount 参数
+      const taxValue = invoiceTotalTaxAmount;
+      
+      if (taxValue !== undefined && taxValue !== null && taxValue !== '') {
+        // 判断是否为零税额，决定是否显示划线
+        const taxAmount = parseFloat(taxValue);
+        const isZeroTax = (taxAmount === 0);
+        
+        // 使用伪元素实现整行横线覆盖
+        const rowStyle = isZeroTax 
+          ? 'background:#e0f7fa; position:relative;' 
+          : 'background:#e0f7fa;';
+        
+        const pseudoElementStyle = isZeroTax 
+          ? `<style>.zero-tax-line::after { content: ''; position: absolute; top: 50%; left: 0; right: 0; height: 2px; background: #ff0000; z-index: 10; pointer-events: none; }</style>` 
+          : '';
+        
+        const rowClassAttr = isZeroTax ? ' class="zero-tax-line"' : '';
+        
+        taxRow = `
+          ${pseudoElementStyle}
+          <tr style="${rowStyle}"${rowClassAttr}>
+            <td>${escapeHtml(formatPostingDate(yearMonth) || '')}</td>
+            <td>INVOICE</td>
+            <td>${escapeHtml(voucherType || 'Z2')}</td>
+            <td>${escapeHtml(documentNo || '')}</td>
+            <td style="display:none"></td>
+            <td>G/L Account</td>
+            <td>445660</td>
+            <td>Invoice ${escapeHtml(yearMonth)} TOTAL GST</td>
+            <td></td>
+            <td>${escapeHtml(taxValue)}</td>
+            <td>${escapeHtml(currencyCode || '')}</td>
+            <td style="display:none"></td>
+            <td style="display:none"></td>
+            <td>${escapeHtml((() => {
+              // 🆕 税行也使用VAT Store Code逻辑
+              let taxStoreCode = storeCodeResponse;
+              try {
+                if (invoice && invoice.llm_storecode_response_by_user) {
+                  const storeObj = typeof invoice.llm_storecode_response_by_user === 'string'
+                    ? JSON.parse(invoice.llm_storecode_response_by_user)
+                    : invoice.llm_storecode_response_by_user;
+                  
+                  // 检查是否有任何VAT item存在
+                  let hasVATItems = false;
+                  if (mappingArrByUser && Array.isArray(mappingArrByUser)) {
+                    hasVATItems = mappingArrByUser.some(item => item && item.llm_response_by_user && item.llm_response_by_user.VAT_item === "true");
+                  }
+                  
+                  if (hasVATItems && storeObj && storeObj.vendor_Shopcode !== undefined && storeObj.vendor_Shopcode !== null) {
+                    taxStoreCode = storeObj.vendor_Shopcode;
+                  }
+                }
+              } catch (e) {
+                console.warn('[CheckVoucher 税行VAT Store Code] 解析失败:', e);
+              }
+              return taxStoreCode || '';
+            })())}</td>
+            <td>${escapeHtml(externalDocumentNoResponse || '')}</td>
+            <td style="background:#F0F0F0;"></td>
+            <td style="background:#F0F0F0;"></td>
+            <td style="background:#F0F0F0;"></td>
+          </tr>
+        `;
+      } else {
+        console.log('❌ No tax row (taxValue is empty/null/undefined)');
+      }
+
+      return `
+        <table>
+          <thead>
+            ${summaryRowHtml ? summaryRowHtml : ''}
+            <tr>
+              <th style="background:#34495e; color:white;">Posting Date</th>
+              <th style="background:#34495e; color:white;">Document Type</th>
+              <th style="background:#34495e; color:white;">Voucher Type</th>
+              <th style="background:#34495e; color:white;">Document No.</th>
+              <th style="display:none">Item Index</th>
+              <th style="background:#34495e; color:white;">Account Type</th>
+              <th style="background:#34495e; color:white;">Account No.</th>
+              <th style="background:#34495e; color:white;">Description</th>
+              <th style="background:#34495e; color:white;">Description2</th>
+              <th style="background:#34495e; color:white;">Amount</th>
+              <th style="background:#34495e; color:white;">Currency Code</th>
+              <th style="display:none">Source File Name</th>
+              <th style="display:none">Item Name</th>
+              <th style="background:#34495e; color:white;">Store Code</th>
+              <th style="background:#34495e; color:white;">External Document No.</th>
+              <th style="background:#F0F0F0; color:#333;">Original OCR text line</th>
+              <th style="background:#F0F0F0; color:#333;">InvoiceItemName</th>
+              <th style="background:#F0F0F0; color:#333;">InvoiceItemDescription</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows}
+            ${taxRow}
+            ${(() => {
+              // 🎯 新增：生成新增项的税行
+              try {
+                if (!invoice || !invoice.llm_storecode_response_by_user) return '';
+                
+                const storeObj = typeof invoice.llm_storecode_response_by_user === 'string'
+                  ? JSON.parse(invoice.llm_storecode_response_by_user)
+                  : invoice.llm_storecode_response_by_user;
+                
+                const newAdditions = storeObj.new_additions;
+                if (!newAdditions || !Array.isArray(newAdditions) || newAdditions.length === 0) {
+                  return '';
+                }
+                
+                // 筛选出有税行的新增项
+                const taxAdditions = newAdditions.filter((addition, index) => {
+                  const hasTax = !!(addition["InvoiceTotalTaxAmount"] && addition["InvoiceTotalTaxAmount"] !== '' && addition["InvoiceTotalTaxAmount"] !== '0');
+                  return hasTax;
+                });
+                
+                if (taxAdditions.length === 0) return '';
+                
+                return taxAdditions.map((addition, index) => {
+                  const taxAmount = addition["InvoiceTotalTaxAmount"];
+                  
+                  // 判断是否为零税额，决定是否显示划线
+                  const parsedTaxAmount = parseFloat(taxAmount);
+                  const isZeroTax = (parsedTaxAmount === 0);
+                  
+                  const rowStyle = isZeroTax 
+                    ? `background:#e0f7fa; position:relative;` 
+                    : 'background:#e0f7fa;';
+                  
+                  const pseudoElementStyle = isZeroTax 
+                    ? `<style>.zero-tax-line-addition-${index}::after { content: ''; position: absolute; top: 50%; left: 0; right: 0; height: 2px; background: #ff0000; z-index: 10; pointer-events: none; }</style>` 
+                    : '';
+                  
+                  const rowClassAttr = isZeroTax ? ` class="zero-tax-line-addition-${index}"` : '';
+                  
+                  return `
+                    ${pseudoElementStyle}
+                    <tr style="${rowStyle}"${rowClassAttr}>
+                      <td>${escapeHtml(formatPostingDate(yearMonth) || '')}</td>
+                      <td>INVOICE</td>
+                      <td>${escapeHtml(voucherType || 'Z2')}</td>
+                      <td>${escapeHtml(documentNo || '')}</td>
+                      <td style="display:none"></td>
+                      <td>G/L Account</td>
+                      <td>445660</td>
+                      <td>Invoice ${escapeHtml(yearMonth)} TOTAL GST</td>
+                      <td></td>
+                      <td>${escapeHtml(taxAmount)}</td>
+                      <td>${escapeHtml(currencyCode || '')}</td>
+                      <td style="display:none"></td>
+                      <td style="display:none"></td>
+                      <td>${escapeHtml((() => {
+                        // 🆕 新增项税行也使用VAT Store Code逻辑
+                        let newTaxStoreCode = storeCodeResponse;
+                        try {
+                          // 检查是否有任何VAT item存在
+                          let hasVATItems = false;
+                          if (mappingArrByUser && Array.isArray(mappingArrByUser)) {
+                            hasVATItems = mappingArrByUser.some(item => item && item.llm_response_by_user && item.llm_response_by_user.VAT_item === "true");
+                          }
+                          
+                          if (hasVATItems && storeObj && storeObj.vendor_Shopcode !== undefined && storeObj.vendor_Shopcode !== null) {
+                            newTaxStoreCode = storeObj.vendor_Shopcode;
+                          }
+                        } catch (e) {
+                          console.warn(`[CheckVoucher 新增税行VAT Store Code] 新增项${index+1}解析失败:`, e);
+                        }
+                        return newTaxStoreCode || '';
+                      })())}</td>
+                      <td>${escapeHtml(externalDocumentNoResponse || '')}</td>
+                      <td style="background:#F0F0F0;"></td>
+                      <td style="background:#F0F0F0;"></td>
+                      <td style="background:#F0F0F0;"></td>
+                    </tr>
+                  `;
+                }).join('');
+                
+              } catch (e) {
+                console.warn('[CheckVoucher] 生成新增税行失败:', e);
+                return '';
+              }
+            })()}
+            ${(() => {
+              const willShowVendorRow = rows.length > 0 && sourceNo !== '600000';
+              return '';
+            })()}
+            ${(() => {
+              if (rows.length > 0 && sourceNo !== '600000') {
+                // 🆕 供应商行专用的 Store Code 逻辑：优先使用 vendor_Shopcode
+                let vendorStoreCode = storeCodeResponse; // 默认使用传入的 storeCodeResponse
+                try {
+                  if (invoice && invoice.llm_storecode_response_by_user) {
+                    const storeObj = typeof invoice.llm_storecode_response_by_user === 'string'
+                      ? JSON.parse(invoice.llm_storecode_response_by_user)
+                      : invoice.llm_storecode_response_by_user;
+                    
+                    if (storeObj.vendor_Shopcode !== undefined && storeObj.vendor_Shopcode !== null) {
+                      vendorStoreCode = storeObj.vendor_Shopcode;
+                    }
+                  }
+                } catch (e) {
+                  console.warn('[CheckVoucher] 供应商行解析 vendor_Shopcode 失败:', e);
+                }
+                    
+                return `
+                  <tr style="background:#f0f0f0;">
+                    <td>${escapeHtml(formatPostingDate(yearMonth) || '')}</td>
+                    <td>INVOICE</td>
+                    <td>${escapeHtml(voucherType || 'Z2')}</td>
+                    <td>${escapeHtml(documentNo || '')}</td>
+                    <td style="display:none"></td>
+                    <td>Vendor</td>
+                    <td>${escapeHtml(sourceNo || '')}</td>
+                    <td>Invoice ${escapeHtml(yearMonth)} Landlord Invoice</td>
+                    <td></td>
+                    <td>${escapeHtml(invoiceTotalAmount ? Number(invoiceTotalAmount) * -1 : '')}</td>
+                    <td>${escapeHtml(currencyCode || '')}</td>
+                    <td style="display:none"></td>
+                    <td style="display:none"></td>
+                    <td>${escapeHtml(vendorStoreCode || '')}</td>
+                    <td>${escapeHtml(externalDocumentNoResponse || '')}</td>
+                    <td style="background:#F0F0F0;"></td>
+                    <td style="background:#F0F0F0;"></td>
+                    <td style="background:#F0F0F0;"></td>
+                  </tr>
+                `;
+              }
+              return '';
+            })()}
+            ${(() => {
+              // 🎯 新增：生成额外的供应商行（基于 new_additions）
+              try {
+                if (!invoice || !invoice.llm_storecode_response_by_user) return '';
+                
+                const storeObj = typeof invoice.llm_storecode_response_by_user === 'string'
+                  ? JSON.parse(invoice.llm_storecode_response_by_user)
+                  : invoice.llm_storecode_response_by_user;
+                
+                const newAdditions = storeObj.new_additions;
+                if (!newAdditions || !Array.isArray(newAdditions) || newAdditions.length === 0) {
+                  return '';
+                }
+                
+                return newAdditions.map((addition, index) => {
+                  // Account No. → Source No.
+                  const accountNo = addition["Source No."] || '';
+                  
+                  // 🎯 修正：根据是否存在税行选择不同的金额字段
+                  let rawAmount;
+                  if (addition["InvoiceTotalTaxAmount"]) {
+                    // 存在税行 → 使用 Post-tax 金额
+                    rawAmount = addition["InvoiceTotalAmount(Post-tax)"] || '';
+                  } else {
+                    // 不存在税行 → 使用普通金额
+                    rawAmount = addition["InvoiceTotalAmount"] || '';
+                  }
+                  const vendorAmount = rawAmount ? (Number(rawAmount) * -1) : '';
+                  
+                  // External Document No.
+                  const newExternalDocNo = addition["External Document No."] || externalDocumentNoResponse;
+                  
+                  // Store Code 继承逻辑 (vendor_Shopcode优先，否则基本信息)
+                  let newStoreCode = storeCodeResponse;
+                  if (storeObj.vendor_Shopcode !== undefined && storeObj.vendor_Shopcode !== null) {
+                    newStoreCode = storeObj.vendor_Shopcode;
+                  }
+                  
+                  return `
+                    <tr style="background:#f0f0f0;">
+                      <td>${escapeHtml(formatPostingDate(yearMonth) || '')}</td>
+                      <td>INVOICE</td>
+                      <td>${escapeHtml(voucherType || 'Z2')}</td>
+                      <td>${escapeHtml(documentNo || '')}</td>
+                      <td style="display:none"></td>
+                      <td>Vendor</td>
+                      <td>${escapeHtml(accountNo)}</td>
+                      <td>Invoice ${escapeHtml(yearMonth)} Landlord Invoice</td>
+                      <td></td>
+                      <td>${escapeHtml(vendorAmount)}</td>
+                      <td>${escapeHtml(currencyCode || '')}</td>
+                      <td style="display:none"></td>
+                      <td style="display:none"></td>
+                      <td>${escapeHtml(newStoreCode || '')}</td>
+                      <td>${escapeHtml(newExternalDocNo || '')}</td>
+                      <td style="background:#F0F0F0;"></td>
+                      <td style="background:#F0F0F0;"></td>
+                      <td style="background:#F0F0F0;"></td>
+                    </tr>
+                  `;
+                }).join('');
+                
+              } catch (e) {
+                console.warn('[CheckVoucher] 生成新增供应商行失败:', e);
+                return '';
+              }
+            })()}
+          </tbody>
+        </table>
+      `;
+    }
+    function loadInvoices() {
+      const statusDiv = document.getElementById('status');
+      const mainDiv = document.getElementById('main');
+      statusDiv.textContent = 'Loading first batch...';
+
+      // Parse query parameters from the current URL
+      const params = new URLSearchParams(window.location.search);
+      const region_country = params.get('region_country');
+      const year_month = params.get('year_month');
+
+      // 重置分页状态
+      checkVoucherPageState.currentLastKey = null;
+      checkVoucherPageState.isLoadingMore = false;
+      checkVoucherPageState.allDataLoaded = false;
+      checkVoucherPageState.currentData = [];
+      checkVoucherPageState.filteredCount = 0;
+
+      // 首次加载5条数据
+      fetchInvoicesPaginatedCheck(region_country, year_month, 5)
+      .then(firstPage => {
+
+        checkVoucherPageState.currentLastKey = firstPage.lastKey;
+        checkVoucherPageState.allDataLoaded = !firstPage.hasMore;
+        
+        if (!firstPage.items || firstPage.items.length === 0) {
+          statusDiv.textContent = '';
+          mainDiv.innerHTML = '<div>No invoices found.</div>';
+          checkVoucherPageState.currentData = [];
+          return;
+        }
+        
+        // 初始化数据
+        checkVoucherPageState.currentData = [...firstPage.items];
+        renderCheckVoucherData(checkVoucherPageState.currentData);
+        
+        const totalCount = checkVoucherPageState.currentData.length;
+        const displayedCount = checkVoucherPageState.filteredCount;
+        const deletedCount = totalCount - displayedCount;
+        
+        // 更新状态并启动后台加载
+        if (firstPage.hasMore) {
+          statusDiv.textContent = `Loaded ${totalCount} invoices, showing ${displayedCount} (${deletedCount} deleted excluded, loading more in background...)`;
+          loadRemainingDataCheck(region_country, year_month);
+        } else {
+          statusDiv.textContent = `Loaded ${totalCount} invoices, showing ${displayedCount} (${deletedCount} deleted excluded)`;
+        }
+      })
+      .catch(err => {
+        console.error('🔄 [CHECK-VOUCHER] Error:', err);
+        let errorMessage = err.message;
+        
+        // 如果是认证错误，提供更友好的错误信息
+        if (err.message === 'No access token available') {
+          errorMessage = '认证失败，请重新登录';
+          // 重定向到登录页面
+          setTimeout(() => {
+            window.location.href = 'Single_Sign-on/sso-login.html';
+          }, 2000);
+        }
+        
+        statusDiv.innerHTML = '<span class="error">加载数据失败: ' + escapeHtml(errorMessage) + '</span>';
+        checkVoucherPageState.currentData = [];
+      });
+    }
+    
+    // 等待认证完成后再加载数据
+    // loadInvoices(); // 移除立即调用
+    document.getElementById('export-csv-btn').addEventListener('click', function () {
+      const mainDiv = document.getElementById('main');
+      const tables = mainDiv.querySelectorAll('table');
+      if (!tables.length) {
+        alert('No tables to export.');
+        return;
+      }
+      // Always start with headers before all data rows to avoid missing headers in large exports
+      const csvRows = [];
+      let headerCellsLocal = null;
+      let headersLocal = null;
+
+      // Force re-capture headers from first valid table
+      let headersCaptured = false;
+      
+      tables.forEach((table, tableIndex) => {
+        // Try to capture headers from first valid table with header row
+        if (!headersCaptured) {
+          const headerRows = table.querySelectorAll('thead tr');
+          for (let i = 0; i < headerRows.length; i++) {
+            const thCells = headerRows[i].querySelectorAll('th');
+            if (thCells.length > 5) { // Reasonable header row length
+              headerCellsLocal = Array.from(thCells);
+              headersLocal = headerCellsLocal
+                .map(th => th.textContent.trim())
+                .filter(header => ![
+                  'Item Index',
+                  'Source File Name',
+                  'Item Name',
+                  'Accounting Item Name',
+                  'Keyword Match Analysis',
+                  'Semantic Definition',
+                  'Semantic Match Analysis',
+                  'Original OCR text line',
+                  'InvoiceItemName',
+                  'InvoiceItemDescription'
+                ].includes(header));
+              if (headersLocal.length > 5) { // Valid header count
+                csvRows.push(headersLocal);
+                headersCaptured = true;
+                break;
+              }
+            }
+          }
+        }
+        if (tableIndex === 0) {
+          headerCellsLocal = Array.from(table.querySelectorAll('thead tr:last-child th'));
+          headersLocal = headerCellsLocal
+            .map(th => th.textContent.trim())
+            .filter(header => ![
+              'Item Index',
+              'Source File Name',
+              'Item Name',
+              'Accounting Item Name',
+              'Keyword Match Analysis',
+              'Semantic Definition',
+              'Semantic Match Analysis',
+              'Original OCR text line',
+              'InvoiceItemName',
+              'InvoiceItemDescription'
+            ].includes(header));
+          csvRows.push(headersLocal);
+        }
+
+        const rows = table.querySelectorAll('tbody tr');
+        rows.forEach(tr => {
+          // Skip summary row (first row in tbody with colspan or grey background)
+          // Skip zero tax lines (red crossed out rows)
+          if (tr.querySelector('td[colspan]') || 
+              tr.style.background.includes('#f0f0f0') ||
+              tr.classList.contains('zero-tax-line')) {
+            return;
+          }
+          const cells = Array.from(tr.querySelectorAll('td'));
+          // Always process the row, filter by header name
+          const filteredCells = cells.filter((_, index) => {
+            const header = headerCellsLocal[index] ? headerCellsLocal[index].textContent.trim() : '';
+            return ![
+              'Item Index',
+              'Source File Name',
+              'Item Name',
+              'Accounting Item Name',
+              'Keyword Match Analysis',
+              'Semantic Definition',
+              'Semantic Match Analysis',
+              'Original OCR text line',
+              'InvoiceItemName',
+              'InvoiceItemDescription'
+            ].includes(header);
+          });
+          csvRows.push(filteredCells.map(td => {
+            let text = td.textContent.replace(/"/g, '""').trim();
+            if (/[",\n]/.test(text)) text = `"${text}"`;
+            return text;
+          }));
+        });
+      });
+      
+      // Final check for duplicate headers
+      if (csvRows.length > 1 && csvRows[0].join(',') === csvRows[1].join(',')) {
+        csvRows.shift();
+      }
+      
+      // 使用 UTF-16LE 编码来确保 Excel 正确显示法语等特殊字符
+      const csvContent = csvRows.map(row => row.join(',')).join('\r\n');
+      const blob = new Blob(['\uFEFF' + csvContent], { 
+        type: 'text/csv;charset=utf-16le' 
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      // Get region_country and year_month from URL
+      const urlParams = new URLSearchParams(window.location.search);
+      const region = urlParams.get('region_country') || 'region';
+      const year = urlParams.get('year_month') || 'year';
+      a.download = `voucher_${region}_${year}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    });
+  </script>
+  <script type="module">
+    import { mountStepsNavBar } from './vue/components/StepsNavBar.js';
+    try { mountStepsNavBar('#steps-nav-mount'); } catch(e){ console.error('[StepsNavBar] mount failed', e); }
+  </script>
+</body>
+</html>

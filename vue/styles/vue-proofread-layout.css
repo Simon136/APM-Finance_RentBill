@@ -1,0 +1,63 @@
+/* Vue-only proofread layout (decoupled from legacy .invoice-block rules) */
+.vue-proofread-wrapper { width:100%; box-sizing:border-box; }
+.vue-invoice-card { 
+  display:flex; 
+  flex-direction:row; 
+  align-items:stretch; /* 使左右两栏在限定高度下拉伸填充 */
+  gap:14px; 
+  padding:16px 18px; 
+  margin:0 0 28px 0; 
+  border:1px solid #e2e8f0; 
+  background:#ffffff; 
+  border-radius:10px; 
+  box-shadow:0 2px 6px rgba(30,41,59,0.06); 
+  max-height:1300px; /* 方案A：整体卡片最大高度，可根据需要再调 (单页PDF≈1040 + 头部/间距余量) */
+  overflow:hidden; /* 隐藏多余，内部由子区域滚动 */
+  box-sizing:border-box; 
+}
+.vue-invoice-card:hover { box-shadow:0 4px 10px rgba(30,41,59,0.10); transition:box-shadow .25s ease; }
+
+/* Left PDF panel */
+.vue-invoice-card .pdf-pane { 
+  flex:0 0 30%; 
+  max-width:30%; 
+  min-width:260px; 
+  display:flex; 
+  flex-direction:column; 
+  gap:6px; 
+}
+.vue-invoice-card .pdf-frame { 
+  flex:1; 
+  min-height:420px; 
+  background:#fafafa; 
+  border:1px solid #d9e1e8; 
+  border-radius:6px; 
+  overflow:auto; 
+  position:relative; 
+}
+
+/* Right tables panel */
+.vue-invoice-card .tables-pane { 
+  flex:1 1 70%; 
+  max-width:70%; 
+  display:flex; 
+  flex-direction:column; 
+  gap:18px; 
+  min-width:0; 
+  overflow:auto; /* 表格区域在卡片达到最大高度后内部滚动 */
+  /* 让内部可滚时避免子内容撑开 */
+  scrollbar-gutter: stable both-edges; /* 可选：减少滚动条闪动 */
+}
+.storecode-panel-vue table, .accounting-table-vue { width:100%; }
+
+/* Responsive: collapse to vertical on narrow screens */
+@media (max-width: 1200px) {
+  .vue-invoice-card { flex-direction:column; }
+  .vue-invoice-card .pdf-pane, .vue-invoice-card .tables-pane { max-width:100%; width:100%; }
+}
+
+/* Distinguish confirmed timers */
+.timer-confirmed-tag { background:#eef2f6; color:#475569; padding:2px 6px; border-radius:4px; font-size:11px; }
+
+/* Utility spacing */
+.spacer-vertical-16 { height:16px; }
